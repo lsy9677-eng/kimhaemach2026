@@ -1,6 +1,15 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
+    // 경기이사/운영자 오더 사진: 기존 현장 업로드 방식, 신규 JPEG 파일만 허용
+    match /orderPhotos/{tournamentId}/{division}/{matchId}/{fileName} {
+      allow get, list: if true;
+      allow create: if resource == null && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType == 'image/jpeg'
+        && fileName.matches('side[12]_[0-9]+[.]jpg');
+    }
+
     function uploadAdministrator() {
       return request.auth != null
         && request.auth.token.email_verified == true
