@@ -1,0 +1,93 @@
+export const EVENT_PAIR_DRAW = 'event_pair_draw';
+export const isEventPairDraw = (org, tournament) => org === 'jangyu' && tournament?.type === EVENT_PAIR_DRAW;
+export function eventDivisionId(div) {
+  if (typeof div!=='string' || !div || div.includes('/') || div==='.' || div==='..' || /^__.*__$/.test(div))
+    throw new Error('이벤트 부서 이름에 슬래시나 예약된 문자를 사용할 수 없습니다.');
+  return div;
+}
+const clean = text => String(text ?? '').normalize('NFC').trim().replace(/\s+/g,' ');
+export const isBeginnerEventDivision = div => /테린이|terinee/i.test(clean(div));
+export function buildEventEntry(name, club, { careerYear, careerRequired=false } = {}) {
+  const n = clean(name), c = clean(club);
+  if (!n || !c || n.length > 30 || c.length > 40 || !/^[\p{L}\p{N} .()_-]+$/u.test(n) || !/^[\p{L}\p{N} .()&_-]+$/u.test(c))
+    throw new Error('이름과 소속을 입력해 주세요. 소속이 없으면 무소속으로 적어 주세요.');
+  const key = [n,c].map(v=>v.toLowerCase().replace(/\s+/g,'')).join('|');
+  const year = Number(careerYear);
+  if ((careerRequired || careerYear != null && careerYear !== '') && (!Number.isInteger(year) || year<1 || year>80))
+    throw new Error('구력은 1년차 이상의 숫자로 입력해 주세요.');
+  return { id:key, name:n, club:c, ...(year ? {careerYear:year} : {}) };
+}
+export function eventPrelimSizes(count, preferred = 3) {
+  if (!Number.isInteger(count) || count < 2 || ![2,3].includes(preferred)) throw new Error('예선은 복식 2팀 이상부터 만들 수 있습니다.');
+  const result = [];
+  for (let left=count; left;) {
+    const size = left === 3 ? 3 : preferred === 3 && (left === 2 || left === 4) ? 2 : preferred;
+    result.push(size); left -= size;
+  }
+  return result;
+}
+export function randomEventPairs(entries, rng = Math.random, { balanceCareer=false } = {}) {
+  const pool = entries.slice();
+  for (let i=pool.length-1; i>0; i--) {
+    const j=Math.floor(rng()*(i+1)); [pool[i],pool[j]]=[pool[j],pool[i]];
+  }
+  if (balanceCareer) {
+    if (pool.some(e=>!Number.isInteger(e.careerYear)||e.careerYear<1||e.careerYear>80)) throw new Error('구력이 누락된 참가자가 있습니다.');
+    // Preserve a random standby on odd headcounts and randomize equal-year players before pairing extremes.
+    if (pool.length%2) pool.pop();
+    pool.sort((a,b)=>a.careerYear-b.careerYear);
+    return Array.from({length:pool.length/2},(_,i)=>[pool[i].id,pool[pool.length-1-i].id]);
+  }
+  const pairs=[];
+  for (let i=0; i+1<pool.length; i+=2) pairs.push(pool.slice(i,i+2).map(p=>p.id));
+  return pairs;
+}
+export function planEventPrelim({entries, pairs, groupSlots, preferred = 3, advance = 1}) {
+  const roster = new Map(entries.map(e=>[e.id,e]));
+  if (roster.size !== entries.length || pairs.length !== Math.floor(entries.length/2))
+    throw new Error('신청 인원에 맞게 최대한 페어를 구성해 주세요.');
+  const used = new Set();
+  const teams = pairs.map(pair=>{
+    if (!Array.isArray(pair) || pair.length!==2) throw new Error('모든 페어는 2명이어야 합니다.');
+    return pair.map(id=>{
+      if (!roster.has(id) || used.has(id)) throw new Error('누락되거나 중복 선택된 참가자가 있습니다.');
+      used.add(id); return roster.get(id);
+    });
+  });
+  const sizes = eventPrelimSizes(pairs.length, preferred);
+  if (![1,2,3].includes(advance)) throw new Error('조별 본선 진출 팀수를 선택해 주세요.');
+  const slots = groupSlots ?? sizes.map((n,i)=>Array.from({length:n},(_,j)=>sizes.slice(0,i).reduce((s,v)=>s+v,0)+j));
+  if (slots.length<1 || slots.some(g=>![2,3].includes(g.length))) throw new Error('모든 예선 조는 2팀 또는 3팀으로 구성해 주세요.');
+  const flat=slots.flat();
+  if (new Set(flat).size!==teams.length || flat.length!==teams.length || flat.some(n=>!Number.isInteger(n)||n<0||n>=teams.length))
+    throw new Error('모든 페어를 예선에 한 번씩 배치해 주세요.');
+  if (slots.reduce((sum,g)=>sum+Math.min(g.length,advance),0)<2)
+    throw new Error('본선 대진을 만들려면 전체 진출 팀이 2팀 이상이어야 합니다.');
+  const groups=slots.map(indices=>({teams:indices,courts:[],memo:''}));
+  const matches=slots.flatMap((g,i)=>g.flatMap((t1,a)=>g.slice(a+1).map((t2,b)=>({
+    id:'g_'+i+'_'+a+'_'+(a+b+1),phase:'group',group:i,t1,t2,winner:null,rubbers:[],court:''
+  }))));
+  return {teams,groups,matches,advance,waiting:entries.filter(e=>!used.has(e.id))};
+}
+
+export function planEventMain(entries, rng = Math.random) {
+  if (entries.length < 2 || entries.some(e=>!Number.isInteger(e.ti) || e.placeholder) ||
+      new Set(entries.map(e=>e.ti)).size!==entries.length) throw new Error('예선 순위가 확정된 진출팀이 2팀 이상 필요합니다.');
+  const n=2**Math.ceil(Math.log2(entries.length)), half=n/2;
+  const deck=entries.map(e=>({...e,drawOrder:rng()})).sort((a,b)=>a.rk-b.rk||a.drawOrder-b.drawOrder);
+  const slots=deck.slice(0,half).map(({drawOrder,...t1},i)=>({id:i,t1,t2:null,bye:true}));
+  const nonBye=entries.length-half;
+  // Spread the highest seeds' byes across the bracket before matching the remaining seeds.
+  let seedPositions=[0];
+  for(let size=1;size<half;size*=2)seedPositions=seedPositions.flatMap(i=>[i,2*size-1-i]);
+  const onCourt=deck.slice(half).reverse();
+  for(let i=0;i<nonBye;i++){
+    const a=slots[half-nonBye+i].t1;
+    const other=onCourt.findIndex(e=>e.gn!==a.gn);
+    const {drawOrder,...t2}=onCourt.splice(Math.max(0,other),1)[0];
+    Object.assign(slots[half-nonBye+i],{t2,bye:false});
+  }
+  const matchSlots=Array.from({length:half});
+  slots.forEach((slot,i)=>{const index=seedPositions[i];matchSlots[index]={...slot,id:index};});
+  return {n,matchSlots,playInMatches:[]};
+}

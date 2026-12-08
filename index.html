@@ -250,6 +250,7 @@ document.addEventListener('DOMContentLoaded', ()=>{setTimeout(applySimpleOrderMo
         <select class="form-select" id="tType" onchange="updateTournamentTypeUI()">
           <option value="team">단체전</option>
           <option value="individual_pair">개인전(복식 2인)</option>
+          <option value="event_pair_draw" hidden disabled>이벤트 대회 · 개인 신청 / 페어 추첨</option>
         </select>
       </div>
       <div id="tTypeNote" style="font-size:.78rem;color:var(--text2);line-height:1.6">단체전 모드: 클럽/팀 단위, 후보 가능, 공개등록/로그인등록 모두 지원</div>
@@ -1869,7 +1870,7 @@ document.addEventListener('DOMContentLoaded', ()=>{setTimeout(applySimpleOrderMo
 <div class="sticky-alert-wrap" id="stickyAlertWrap" aria-live="polite" aria-atomic="true"></div>
 <button class="scroll-top" id="stBtn" onclick="window.scrollTo({top:0,behavior:'smooth'})">↑</button>
 
-<script type="module" src="assets/js/app.js?v=org321"></script>
+<script type="module" src="assets/js/app.js?v=org322-event"></script>
 
 <script>
   // 배포 안정화 모드: 기존 service worker 자동 해제 + 캐시 정리

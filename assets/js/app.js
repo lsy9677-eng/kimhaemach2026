@@ -1,3 +1,4 @@
+import { EVENT_PAIR_DRAW, isEventPairDraw, eventDivisionId, isBeginnerEventDivision, buildEventEntry, eventPrelimSizes, randomEventPairs, planEventPrelim, planEventMain } from './event-pair-draw.js?v=1';
 import{outputPaperDimensions,planOutputCards}from'./output-paper.js';
 import{prioritizeSameClubMatches,sameClubMatch}from'./round-robin-order.js';
 import{mergeCompetitionSettings}from'./competition-settings.js';
@@ -260,6 +261,7 @@ window.setDivisionCourtSelection=setDivisionCourtSelection;
 window.toggleDivisionCourtsAll=toggleDivisionCourtsAll;
 
 function getSelectedTournamentType(){
+  if(ge('tType')?.value===EVENT_PAIR_DRAW && MATCH_ORGANIZATION.id!=='jangyu')return 'team';
   return ge('tType')?.value || 'team';
 }
 function getTournamentTypeById(tid){
@@ -679,21 +681,26 @@ function toggleIndividualSimpleFields(isIndividual){
 
 function updateTournamentTypeUI(){
   const type=getSelectedTournamentType();
+  const isEvent=type===EVENT_PAIR_DRAW;
+  const eventOpt=ge('tType')?.querySelector('[value=event_pair_draw]');if(eventOpt){eventOpt.hidden=MATCH_ORGANIZATION.id!=='jangyu';eventOpt.disabled=eventOpt.hidden;}
   const isInd=type==='individual_pair';
   const fmt=ge('tFormat');
   const gs=ge('tGrpSize');
   const adv=ge('tAdvance');
   const note=ge('tTypeNote');
   if(note){
-    note.innerHTML=isInd
+    note.innerHTML=isEvent?'이벤트 대회: 한 명씩 신청 → 운영자가 2인 페어 추첨 → 조별 예선·본선':isInd
       ? '개인전 모드: <b>2인 페어 참가</b>, 후보 없음, 사전등록 없이 누구나 접수, 클럽명 직접 입력'
       : '단체전 모드: 클럽/팀 단위, 후보 가능, 공개등록/로그인등록 모두 지원';
   }
   // 개인전도 group_knockout 방식 허용 (예선조별+본선)
-  if(gs) gs.disabled=false;
+  if(fmt) { fmt.disabled=isEvent; if(isEvent)fmt.value='group_knockout'; }
+  if(gs){ for(const o of gs.options)o.disabled=isEvent&&!['2','3'].includes(o.value); if(isEvent&&!['2','3'].includes(gs.value))gs.value='3'; }
+  if(ge('newDivMaxTeams'))ge('newDivMaxTeams').placeholder=isEvent?'정원(명)':'정원';
   if(adv) adv.disabled=false;
 }
 window.updateTournamentTypeUI = updateTournamentTypeUI;
+updateTournamentTypeUI();
 
 function getAppTitle(){
   if(MATCH_ORGANIZATION.id!=='kimhae')return MATCH_ORGANIZATION.name+' 대회관리';
@@ -1119,6 +1126,7 @@ function getTournamentBundleCache(tid){
   return cached.payload||null;
 }
 function compareOrganizationRegistrationOrder(a,b){
+  if(a.tournamentType===EVENT_PAIR_DRAW && b.tournamentType===EVENT_PAIR_DRAW)return (a.registeredAt||'').localeCompare(b.registeredAt||'')||String(a._id||'').localeCompare(String(b._id||''));
   if(MATCH_ORGANIZATION.id==='jangyu'){
     const club=(baseClub(a.club||'')||a.club||'').localeCompare(baseClub(b.club||'')||b.club||'','ko');
     if(club)return club;
@@ -7367,6 +7375,7 @@ async function sendSupportSMS(){
 
 function tdn(team,key,idx){
   if(!team) return '?';
+  if(team.tournamentType==='event_pair_draw')return (team.players||[]).join(' / ')||team.club;
   const isIndividual = team?.tournamentType==='individual_pair' || Array.isArray(team?.individualPlayers);
   if(isIndividual){
     return team.entryLabel || team.pairLabel || getIndividualDisplayLine(team) || ((team.players||[]).slice(0,2).join(' / ')) || '?';
@@ -7423,19 +7432,21 @@ async function createTournamentCore(){
   const nm=ge('tName').value.trim(),dt=ge('tDate').value;
   if(!nm||!dt){toast('대회명과 일자 필수','error');return;}
   const type=getSelectedTournamentType();
+  if(type===EVENT_PAIR_DRAW && !await confirmEventOrganizer())return;
   const divItems=getCustomDivList();
   if(!divItems.length){toast('부서를 최소 1개 추가해 주세요','error');return;}
   const divs=divItems.map(d=>d.name);
   sl(true);
   try{
     let fmt=ge('tFormat').value,gs=parseInt(ge('tGrpSize').value),adv=parseInt(ge('tAdvance').value);
+    if(type===EVENT_PAIR_DRAW){fmt='group_knockout'; gs=gs===2?2:3;}
     if(type==='individual_pair'){
       // 개인전은 선택한 경기방식(fmt)을 그대로 사용 (group_knockout 허용)
       // grpSize/advance는 개인전에서도 사용자 설정값 유지
     }
     const ds={};
     divItems.forEach((d)=>{ const {name,rub,maxTeams}=d;
-      ds[name]={format:fmt,grpSize:gs,advance:adv,doublesCount:type==='individual_pair'?1:rub,maxTeams:parseInt(maxTeams||0)||0,thirdPlaceMode:'shared',allowedCourts:Array.isArray(d.courts)?d.courts.map(String).filter(Boolean):[]};
+      ds[name]={format:fmt,grpSize:gs,advance:adv,doublesCount:[EVENT_PAIR_DRAW,'individual_pair'].includes(type)?1:rub,maxTeams:parseInt(maxTeams||0)||0,thirdPlaceMode:'shared',allowedCourts:Array.isArray(d.courts)?d.courts.map(String).filter(Boolean):[]};
     });
     const _tRegDl=ge('tRegDl')?.value;
     const tRef=GUIDE_CREATE_DRAFT_REF||(GUIDE_CREATE_DRAFT_REF=doc(collection(db,'tournaments')));
@@ -7445,6 +7456,7 @@ async function createTournamentCore(){
       courtGroups:getDraftCourtGroups('create'),
       regDeadlineDt:_tRegDl?new Date(_tRegDl).toISOString():'',
       type,
+      ...(type===EVENT_PAIR_DRAW&&_tRegDl?{eventRegistrationEndsAt:new Date(_tRegDl)}:{}),
       divisions:divs,format:fmt,grpSize:gs,advance:adv,divSettings:ds,
       notice:ge('tNotice').value.trim(),guideText:ge('tGuideText')?.value.trim()||'',guideUrl:ge('tGuideUrl')?.value.trim()||'',
       hasGuideAssets:(GUIDE_FILES_CREATE||[]).length>0||(GUIDE_FILES_CREATE_PENDING||[]).length>0,
@@ -7478,7 +7490,7 @@ function renderTL(){
   el.innerHTML=sorted.map(t=>{
     const tc=Object.keys(G.teams).filter(k=>k.startsWith(t.id+'_')).reduce((s,k)=>s+(G.teams[k]||[]).length,0);
     return`<div class="tc"><div class="tc-hdr"><h3>${t.name}</h3><span class="sbadge ${sm[t.status]||'s-open'}">${tournamentStatus(t.status).symbol} ${tournamentStatus(t.status).label}</span></div>
-    <div class="tc-body"><div class="tc-meta"><span class="tc-mi">📅 ${t.date}</span>${t.venue?`<span class="tc-mi">📍 ${t.venue}</span>`:''}<span class="tc-mi">${(t.type||'team')==='individual_pair'?'🎾 개인전':'👥 단체전'}</span><span class="tc-mi">👥 ${tc}${(t.type||'team')==='individual_pair'?'조':'팀'}</span></div>
+    <div class="tc-body"><div class="tc-meta"><span class="tc-mi">📅 ${t.date}</span>${t.venue?`<span class="tc-mi">📍 ${t.venue}</span>`:''}<span class="tc-mi">${(t.type||'team')==='individual_pair'?'🎾 개인전':t.type==='event_pair_draw'?'🎲 페어 추첨 이벤트':'👥 단체전'}</span><span class="tc-mi">👥 ${tc}${(t.type||'team')==='individual_pair'?'조':'팀'}</span></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${(t.divisions||[]).map(d=>`<span class="dpill ${dc(d)}" style="cursor:pointer" onclick="openRoster('${t.id}','${d}')">${dl(d)} <small>${(G.teams[t.id+'_'+d]||[]).length}팀</small></span>`).join('')}</div>
     <div class="tc-acts"><button type="button" class="btn btn-outline" style="font-size:.75rem;padding:5px 10px" onclick="openGuide('${t.id}')">📌 요강보기</button></div>
     ${AD&&MATCH_ORGANIZATION.id==='jangyu'&&['finished','done'].includes(t.status)?`<div class="tc-acts"><button class="btn btn-outline" onclick="openJangyuSilverSelection('${t.id}')">금배 최하위·은배 자격</button></div>`:''}
@@ -7487,7 +7499,7 @@ function renderTL(){
   }).join('');
 }
 
-async function chgTS(tid,s){try{await updateDoc(doc(db,'tournaments',tid),{status:s,pastArchive:null,pastArchiveRevision:increment(1)});pastArchiveLocalInvalidation(tid);if(s==='finished'&&AD)await ensurePastTournamentArchive(tid);}catch(e){toast('실패','error');}}
+async function chgTS(tid,s){try{if(eventPairIs(G.tournaments.find(t=>t.id===tid))&&!await confirmEventOrganizer())return;await updateDoc(doc(db,'tournaments',tid),{status:s,pastArchive:null,pastArchiveRevision:increment(1)});pastArchiveLocalInvalidation(tid);if(s==='finished'&&AD)await ensurePastTournamentArchive(tid);}catch(e){toast('실패','error');}}
 async function delT(tid){
   if(!confirm('대회를 삭제하시겠습니까?\n⚠️ 관련 경기기록, 팀등록, 선수 이력도 함께 삭제됩니다.'))return;
   sl(true);
@@ -7629,6 +7641,7 @@ async function saveET(){
   if(GUIDE_SAVE_BUSY){toast('이미 저장 중입니다. 잠시 기다려 주세요.','info');return;}
   const ctx=GUIDE_EDIT_CONTEXT,tid=CE_tid,t=G.tournaments.find(x=>x.id===tid);
   if(!AD||!t||!ctx||ctx.tid!==tid){toast('관리자 로그인과 선택한 대회를 확인해 주세요.','error');return;}
+  if(eventPairIs(t)&&!await confirmEventOrganizer())return;
   const nm=ge('etN').value.trim();if(!nm){toast('대회명 필수','error');return;}
   const divs=(window._etDivList||[]).map(d=>({...d,courts:[...(d.courts||[])]}));
   if(!divs.length){toast('부서 1개 이상','error');return;}
@@ -7637,10 +7650,11 @@ async function saveET(){
     const ds=JSON.parse(JSON.stringify(t.divSettings||{}));
     divs.forEach(({name,rub,maxTeams,courts})=>{
       if(!ds[name])ds[name]={format:'group_knockout',grpSize:4,advance:2,thirdPlaceMode:'shared'};
-      Object.assign(ds[name],{doublesCount:rub,maxTeams:parseInt(maxTeams||ds[name].maxTeams||0)||0,thirdPlaceMode:ds[name].thirdPlaceMode||'shared',allowedCourts:courts.map(String).filter(Boolean)});
+      Object.assign(ds[name],{...(eventPairIs(t)?{format:'group_knockout',grpSize:ds[name].grpSize===2?2:3}:{}),doublesCount:eventPairIs(t)?1:rub,maxTeams:parseInt(maxTeams||ds[name].maxTeams||0)||0,thirdPlaceMode:ds[name].thirdPlaceMode||'shared',allowedCourts:courts.map(String).filter(Boolean)});
     });
     const deadline=ge('etRegDl')?.value||'';
     const fields={name:nm,date:ge('etDt').value,venue:ge('etVn').value.trim(),deadline:ge('etDl').value,regDeadlineDt:deadline?new Date(deadline).toISOString():'',status:ge('etSt').value,divisions:divs.map(d=>d.name),divSettings:ds,notice:ge('etNt').value.trim(),guideText:ge('etGuideText')?.value.trim()||'',guideUrl:ge('etGuideUrl')?.value.trim()||'',type:t.type||'team',courtGroups:getDraftCourtGroups('edit')};
+    if(eventPairIs(t)){fields.divisions.forEach(eventDivisionId);fields.eventRegistrationEndsAt=deadline?new Date(deadline):null;}
     setGuideSaveStatus('edit','기존 첨부 확인 중…');await ctx.loading;
     if(ctx.error)throw new Error('기존 첨부를 불러오지 못했습니다. 첨부 다시 불러오기를 누른 뒤 저장해 주세요.');
     await flushGuideUploads(tid,'edit');
@@ -9831,6 +9845,8 @@ function renderRegisterDivisionOverview(){
   }
   const t=G.tournaments.find(x=>x.id===tid);
   if(!t){ box.innerHTML=''; return; }
+  if(eventPairIs(t)){ if(form){parking.appendChild(form);form.style.display='none';} renderEventPairRegistration(box,t);return; }
+  delete box.dataset.eventPairKey;
   const isOpen=t.status==='open';
   const selected=ge('regDS')?.value||'';
   const divisions=(t.divisions||[]).slice().sort((a,b)=>{
@@ -9926,6 +9942,231 @@ function selectRegDivision(div){
   setTimeout(()=>{ ge(`regInlineForm_${div}`)?.scrollIntoView({behavior:'smooth',block:'nearest'}); },60);
 }
 
+
+const eventPairDrafts = new Map();
+const eventPairIs = t => isEventPairDraw(MATCH_ORGANIZATION.id,t);
+const eventPairRef = (tid,div) => doc(db,'tournaments',tid,'eventPairDraws',eventDivisionId(div));
+const eventPairOpen = t => t?.status==='open' && !(t.regDeadlineDt && Date.parse(t.regDeadlineDt)<=Date.now());
+const eventPairManager = t => AD && eventPairIs(t);
+async function confirmEventOrganizer(){
+  if(!usesGuideAuthentication('guide'))return true;
+  try{await requireGuideUploadAdministrator('guide');return true;}catch{}
+  try{await authenticateGuideUpload('guide');await requireGuideUploadAdministrator('guide');return true;}
+  catch(e){toast('이벤트 운영자 Google 인증: '+e.message,'error');return false;}
+}
+function eventPairNode(tag,text,parent){
+  const el=document.createElement(tag); if(text)el.textContent=text;
+  if(parent)parent.appendChild(el);return el;
+}
+function eventPairButton(label,parent,action){
+  const b=eventPairNode('button',label,parent);b.type='button';b.className='btn btn-outline';
+  b.addEventListener('click',action);return b;
+}
+function eventPairSelect(parent,items,label){
+  const s=eventPairNode('select','',parent);s.className='form-select';s.setAttribute('aria-label',label);
+  items.forEach(([id,labelText])=>{const o=eventPairNode('option',labelText,s);o.value=id;});
+  return s;
+}
+function eventPairField(parent,label){
+  const l=eventPairNode('label',label,parent),i=eventPairNode('input','',l);
+  i.className='form-input';i.type='text';i.required=true;i.maxLength=label==='이름'?30:40;
+  return i;
+}
+function renderEventPairRegistration(box,t){
+  const key=t.id+'|'+(ge('regDS')?.value||'');
+  const role=String(eventPairManager(t)),open=String(eventPairOpen(t));
+  if(box.dataset.eventPairKey===key && box.dataset.eventPairRole===role && box.dataset.eventPairOpen===open)return;
+  box.dataset.eventPairKey=key;box.dataset.eventPairRole=role;box.dataset.eventPairOpen=open;
+  box.replaceChildren();
+  const panel=eventPairNode('section','',box);panel.className='card';
+  eventPairNode('h3','개인 신청 · 페어 추첨',panel);
+  eventPairNode('p','혼자 신청하면 같은 부서 안에서 2명씩 복식 페어를 만듭니다. 이름은 대진표에 표시됩니다.',panel);
+  const wanted=ge('regDS')?.value;
+  const divs=t.divisions||[];
+  const pick=eventPairSelect(panel,[['','부서 선택'],...divs.map(d=>[d,dl(d)])],'신청 부서');
+  pick.value=divs.includes(wanted)?wanted:divs.length===1?divs[0]:'';
+  pick.addEventListener('change',()=>{ge('regDS').value=pick.value;renderRL();});
+  if(!pick.value)return;
+  const div=pick.value,tid=t.id,careerRequired=isBeginnerEventDivision(div);
+  let ref;try{ref=eventPairRef(tid,div);}catch(e){eventPairNode('p',e.message,panel);return;}
+  if(!wanted)ge('regDS').value=div;
+  const status=eventPairNode('p','신청 현황을 불러오는 중입니다.',panel);status.setAttribute('role','status');
+  const body=eventPairNode('div','',panel);
+  let busy=false;
+  async function loadEntries(message=''){
+    const snap=await getDocFromServer(ref);
+    if(!panel.isConnected)return;
+    const state=snap.data()||{},entries=state.entries||[];
+    status.textContent=(message?message+' ':'')+'개인 신청 '+entries.length+'명';
+    body.replaceChildren();
+    if(state.finalizedAt){
+      eventPairNode('p','예선 대진이 확정됐습니다. 대진표에서 경기와 본선을 운영하세요.',body);
+      if(state.waiting?.length)eventPairNode('p','미편성 대기: '+state.waiting.map(p=>p.name+' ('+p.club+')').join(', '),body);
+      eventPairButton('대진표 보기',body,()=>{showPage('bracket');const ts=ge('brTS');if(ts){ts.value=tid;ts.dispatchEvent(new Event('change'));}});
+      return;
+    }
+    if(eventPairOpen(t)){
+      const form=eventPairNode('form','',body);
+      const name=eventPairField(form,'이름'),club=eventPairField(form,'소속');
+      club.placeholder='소속이 없으면 무소속';
+      let career;
+      if(careerRequired){
+        const label=eventPairNode('label','구력 (필수, 년차)',form);
+        career=eventPairNode('input','',label);career.className='form-input';career.type='number';career.inputMode='numeric';career.min=1;career.max=80;career.step=1;career.required=true;career.placeholder='입문 첫해는 1';
+        eventPairNode('p','예: 4년차라면 4를 입력하세요.',form);
+      }
+      const submit=eventPairNode('button','개인 참가 신청',form);submit.className='btn btn-primary';submit.type='submit';
+      form.addEventListener('submit',async e=>{
+        e.preventDefault();if(busy)return;
+        busy=true;submit.disabled=true;status.textContent='신청을 저장하는 중입니다.';
+        try{
+          const entry=buildEventEntry(name.value,club.value,{careerYear:career?.value,careerRequired});
+          await runTransaction(db,async tx=>{
+            const tournamentSnap=await tx.get(doc(db,'tournaments',tid));
+            const current=tournamentSnap.data();
+            const currentState=(await tx.get(ref)).data()||{};
+            if(!eventPairIs(current)||!current.divisions?.includes(div)||!eventPairOpen(current)||currentState.finalizedAt)
+              throw new Error('접수가 마감됐습니다.');
+            const roster=currentState.entries||[],limit=Number(current.divSettings?.[div]?.maxTeams||0);
+            if(roster.some(p=>p.id===entry.id))throw new Error('같은 이름과 소속으로 이미 신청했습니다.');
+            if(roster.length>=Math.min(limit||100,100))throw new Error('이 부서의 정원이 찼습니다.');
+            tx.set(ref,{entries:[...roster,entry],division:div},{merge:true});
+          });
+          try{await loadEntries('신청이 완료됐습니다.');}catch{status.textContent='신청이 완료됐습니다. 현황은 새로고침해 확인해 주세요.';}
+        }catch(e){status.textContent='신청하지 못했습니다. '+e.message;}
+        finally{busy=false;submit.disabled=false;}
+      });
+    }else eventPairNode('p','개인 접수가 마감됐습니다.',body);
+    if(!eventPairManager(t))return;
+    const ops=eventPairNode('section','',body);
+    ops.style.cssText='margin-top:18px;padding-top:12px;border-top:1px solid #cbd5e1';
+    eventPairNode('h4','운영자 · 페어와 예선 편성',ops);
+    const describe=p=>p.name+' ('+p.club+(careerRequired?' · '+(p.careerYear?p.careerYear+'년차':'구력 미입력'):'')+')';
+    if(entries.length)eventPairNode('p',entries.map(describe).join(', '),ops);
+    if(eventPairOpen(t)) {eventPairNode('p','대회 접수를 마감하거나 접수 기한이 지난 후 확정할 수 있습니다.',ops);return;}
+    if(t.status==='finished'||entries.length<4){eventPairNode('p','예선을 만들려면 최소 4명이 신청해야 합니다. 종료된 대회는 다시 편성할 수 없습니다.',ops);return;}
+    const instructions=eventPairNode('p','자동 추첨으로 초안을 만들거나 현장에서 뽑은 이름을 직접 선택하세요. 홀수일 때 남는 1명은 대기로 표시됩니다.',ops);
+    if(careerRequired)eventPairNode('p','구력 차이가 큰 참가자를 짝지어 페어의 합산 구력을 맞춥니다. 같은 구력끼리는 무작위로 섞습니다.',ops);
+    const cfg=t.divSettings?.[div]||{},draftKey=tid+'|'+div;
+    const fingerprint=JSON.stringify(entries);
+    let draft=eventPairDrafts.get(draftKey);
+    if(!draft||draft.fingerprint!==fingerprint){draft={fingerprint,pairs:Array.from({length:Math.floor(entries.length/2)},()=>['','']),preferred:Number(cfg.grpSize)===2?2:3,advance:Number(cfg.advance)||2,groupSlots:null};eventPairDrafts.set(draftKey,draft);}
+    const rosterOptions=[['','선택'],...entries.map(p=>[p.id,describe(p)])];
+    const tools=eventPairNode('div','',ops);tools.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px';
+    const pairGrid=eventPairNode('div','',ops), groupGrid=eventPairNode('div','',ops);
+    const settings=eventPairNode('div','',ops);settings.style.cssText='display:flex;gap:10px;flex-wrap:wrap;margin:12px 0';
+    const sizeLabel=eventPairNode('label','한 조 우선 규모',settings);
+    const groupSize=eventPairSelect(sizeLabel,[[2,'2팀 우선'],[3,'3팀 우선']],'한 조 우선 규모');groupSize.value=draft.preferred;
+    const advanceLabel=eventPairNode('label','조별 본선 진출',settings);
+    const advance=eventPairSelect(advanceLabel,[[1,'1팀'],[2,'2팀'],[3,'3팀 (2팀 조는 2팀)']],'조별 본선 진출');advance.value=draft.advance;
+    function showWaiting(){
+      const chosen=new Set(draft.pairs.flat().filter(Boolean));
+      const unpaired=entries.filter(p=>!chosen.has(p.id));
+      instructions.textContent=unpaired.length?'미편성 '+unpaired.length+'명: '+unpaired.map(p=>p.name).join(', '):'모든 참가자가 페어에 배정됐습니다.';
+    }
+    function renderGroupSlots(){
+      groupGrid.replaceChildren();
+      let sizes=eventPrelimSizes(draft.pairs.length,draft.preferred),p=0;
+      if(!draft.groupSlots)draft.groupSlots=sizes.map(n=>Array.from({length:n},()=>p++));
+      eventPairNode('h4','예선 조별 배치',groupGrid);
+      draft.groupSlots.forEach((group,gi)=>{
+        const row=eventPairNode('fieldset','',groupGrid);row.style.cssText='display:flex;gap:6px;flex-wrap:wrap;border:1px solid #cbd5e1;margin:8px 0';
+        eventPairNode('legend',(gi+1)+'조 · '+group.length+'팀',row);
+        const choices=draft.pairs.map((pair,i)=>[i,(i+1)+'번 페어'+(pair.every(Boolean)?' · '+pair.map(id=>entries.find(e=>e.id===id)?.name||'').join(' / '):'')]);
+        group.forEach((n,slot)=>{const s=eventPairSelect(row,choices,(gi+1)+'조 '+(slot+1)+'번 페어');s.value=n;s.onchange=()=>{group[slot]=Number(s.value);};});
+      });
+    }
+    function renderPairs(){
+      pairGrid.replaceChildren();
+      draft.pairs.forEach((pair,i)=>{
+        const row=eventPairNode('fieldset','',pairGrid);row.style.cssText='display:flex;gap:6px;flex-wrap:wrap;border:1px solid #cbd5e1;margin:8px 0';
+        const total=pair.reduce((sum,id)=>sum+Number(entries.find(p=>p.id===id)?.careerYear||0),0);
+        eventPairNode('legend',(i+1)+'번 페어'+(careerRequired&&pair.every(Boolean)?' · 합산 '+total+'년차':''),row);
+        pair.forEach((id,j)=>{const s=eventPairSelect(row,rosterOptions,(i+1)+'번 페어 참가자 '+(j+1));s.value=id;s.onchange=()=>{pair[j]=s.value;const sum=pair.reduce((n,x)=>n+Number(entries.find(p=>p.id===x)?.careerYear||0),0); row.firstChild.textContent=(i+1)+'번 페어'+(careerRequired&&pair.every(Boolean)?' · 합산 '+sum+'년차':'');showWaiting();renderGroupSlots();};});
+      });
+      showWaiting();renderGroupSlots();
+    }
+    eventPairButton(careerRequired?'구력 균형 자동 추첨':'페어 자동 추첨',tools,()=>{if(draft.pairs.some(p=>p.some(Boolean))&&!confirm('현재 편성 초안을 자동 추첨으로 바꿀까요?'))return;try{draft.pairs=randomEventPairs(entries,Math.random,{balanceCareer:careerRequired});draft.groupSlots=null;renderPairs();}catch(e){status.textContent=e.message;}});
+    eventPairButton('수동 입력 시작',tools,()=>{if(draft.pairs.some(p=>p.some(Boolean))&&!confirm('현재 초안을 비우고 수동으로 입력할까요?'))return;draft.pairs=draft.pairs.map(()=>['','']);draft.groupSlots=null;renderPairs();});
+    groupSize.onchange=()=>{draft.preferred=Number(groupSize.value);draft.groupSlots=null;renderGroupSlots();};
+    advance.onchange=()=>{draft.advance=Number(advance.value);};
+    renderPairs();
+    if(usesGuideAuthentication('guide'))eventPairButton('운영자 Google 인증',ops,async()=>{try{await authenticateGuideUpload('guide');status.textContent='운영자 인증을 완료했습니다.';}catch(e){status.textContent=e.message;}});
+    const save=eventPairButton('페어 확정 · 예선 생성',ops,async()=>{
+      if(busy||!eventPairManager(t))return;
+      let plan;
+      try{plan=planEventPrelim({entries,...draft});}catch(e){status.textContent=e.message;return;}
+      if(!confirm(plan.teams.length+'팀 · 예선 '+plan.groups.length+'조를 확정할까요?'+(plan.waiting.length?' 대기: '+plan.waiting.map(p=>p.name).join(', '):'')))return;
+      busy=true;save.disabled=true;status.textContent='예선을 저장하고 있습니다.';
+      try{
+        if(!await confirmEventOrganizer()){status.textContent='운영자 Google 인증 후 편성을 확정할 수 있습니다.';return;}
+        await commitEventPairPrelim({t,div,entries,plan,preferred:draft.preferred});
+        eventPairDrafts.delete(draftKey);
+        try{await loadEntries('페어와 예선을 확정했습니다.');}catch{status.textContent='예선이 확정됐습니다. 대진표에서 확인해 주세요.';}
+      }catch(e){status.textContent='예선을 만들지 못했습니다. '+e.message;}
+      finally{busy=false;save.disabled=false;}
+    });
+    save.className='btn btn-primary';
+  }
+  loadEntries().catch(e=>{if(panel.isConnected){status.textContent='신청 정보를 읽지 못했습니다. '+e.message;eventPairButton('다시 확인',panel,()=>{delete box.dataset.eventPairKey;renderEventPairRegistration(box,t);});}});
+}
+
+const eventMainPending=new Set();
+async function createEventMainDraw(tid,div){
+  if(!canManageBracket())return;
+  const key=tid+'_'+div,draw=G.draws[key],teams=G.teams[key]||[],t=G.tournaments.find(t=>t.id===tid);
+  if(!draw?.eventPairDraw||eventMainPending.has(key))return;
+  const prev=G.matches[key]||[];
+  if(prev.some(m=>m.phase==='main'||m.phase==='playin')){toast('이미 본선 대진이 있습니다.','info');return;}
+  let plan;
+  try{plan=planEventMain(getAdvT(key,draw,teams,gDS(t,div)));}
+  catch(e){toast(e.message,'error');return;}
+  if(!confirm('예선 순위로 본선 대진을 생성할까요?'))return;
+  if(!await confirmEventOrganizer()||eventMainPending.has(key))return;
+  eventMainPending.add(key);sl(true);
+  try{
+    const fresh=buildMainMatches(plan.matchSlots,plan.n,[]);
+    const nextDraw={...draw,mainPlan:plan,mainBracketMode:'full',mainUpdatedAt:new Date().toISOString()};
+    G.matches[key]=[...prev,...fresh];
+    await stM(key,{drawOverride:nextDraw});
+    toast('이벤트 본선 대진을 만들었습니다.','success');renderBracket();
+  }catch(e){G.matches[key]=prev;toast('본선 저장 실패: '+e.message,'error');}
+  finally{eventMainPending.delete(key);sl(false);}
+}
+
+async function commitEventPairPrelim({t,div,entries,plan,preferred}){
+  if(!eventPairManager(t))throw Error('관리자만 편성할 수 있습니다.');
+  await requireGuideUploadAdministrator('guide');
+  const tid=t.id,key=tid+'_'+div,tr=doc(db,'tournaments',tid),ref=eventPairRef(tid,div),drawRef=doc(db,'draws',key);
+  const tournamentDocs=()=>Promise.all(['registrations','matches'].map(c=>getDocsFromServer(query(collection(db,c),where('tournamentId','==',tid)))));
+  const existing=await tournamentDocs();
+  if(existing.some(s=>s.docs.some(d=>d.data().division===div)))throw Error('이 부서에 이미 팀 또는 경기 데이터가 있습니다.');
+  const now=new Date().toISOString();
+  const teams=plan.teams.map((pair,i)=>({club:pair.map(p=>p.name).join(' / '), players:pair.map(p=>p.name),tournamentType:EVENT_PAIR_DRAW,tournamentId:tid,division:div,doublesCount:1,mainPlayerCount:2,registeredAt:new Date(Date.parse(now)+i).toISOString(),updatedAt:now}));
+  const regRefs=teams.map(()=>doc(collection(db,'registrations'))),matchRefs=plan.matches.map(()=>doc(collection(db,'matches')));
+  const draw={tournamentId:tid,division:div,groups:plan.groups,shuffled:plan.groups.flatMap(g=>g.teams),advance:plan.advance,eventPairDraw:true,eventPairConfirmedAt:now,_u:now};
+  await runTransaction(db,async tx=>{
+    const [tourSnap,entrySnap,drawSnap]=await Promise.all([tx.get(tr),tx.get(ref),tx.get(drawRef)]);
+    const current=tourSnap.data(),state=entrySnap.data();
+    if(!eventPairIs(current)||!current.divisions?.includes(div)||current.status==='finished'||eventPairOpen(current))throw Error('접수가 마감된 이벤트에서만 확정할 수 있습니다.');
+    if(state?.finalizedAt||drawSnap.exists())throw Error('이미 확정된 대진이 있습니다.');
+    if(JSON.stringify(state?.entries||[])!==JSON.stringify(entries))throw Error('신청 명단이 변경됐습니다. 새로고침 후 확인해 주세요.');
+    regRefs.forEach((r,i)=>tx.set(r,teams[i]));
+    matchRefs.forEach((r,i)=>tx.set(r,{...plan.matches[i],tournamentId:tid,division:div,createdAt:now,updatedAt:now}));
+    tx.set(drawRef,draw);
+    tx.set(ref,{finalizedAt:now,waiting:plan.waiting},{merge:true});
+    tx.update(tr,{pastArchive:null,pastArchiveRevision:increment(1),divSettings:{...current.divSettings,[div]:{...current.divSettings?.[div],format:'group_knockout',grpSize:preferred,advance:plan.advance,doublesCount:1}}});
+  });
+  pastArchiveLocalInvalidation(tid);
+  G.draws[key]=draw;
+  G.teams[key]=teams.map((team,i)=>({...team,_id:regRefs[i].id}));
+  G.matches[key]=plan.matches.map((m,i)=>({...m,_id:matchRefs[i].id}));
+  G._regIdsByKey ||= {}; G._matchIdsByKey ||= {};
+  G._regIdsByKey[key]=regRefs.map(r=>r.id);
+  G._matchIdsByKey[key]=matchRefs.map(r=>r.id);
+  try{await fetchTournamentBundle(tid,{force:true,bypassPastArchive:true});}catch(e){console.warn('Event saved; reload failed',e);}
+}
+
 function mountRegisterFormInline(div){
   const form=ge('aoReg');
   const host=ge(`regInlineForm_${div}`);
@@ -9952,6 +10193,7 @@ function renderRL(){
   }
 
   const t=G.tournaments.find(t=>t.id===tid);
+  if(eventPairIs(t)){ge('regSection').style.display='none';ge('aoReg').style.display='none';return;}
   const isIndividual=isIndividualTournament(t);
   const isOpen = (t?.status==='open');
   const deadlinePassed = !AD && isRegDeadlinePassed(tid);
@@ -10413,6 +10655,7 @@ async function registerTeamCore(){
   tid=ge('regTS')?.value||tid;
   div=ge('regDS')?.value||div;
   const t=G.tournaments.find(t=>t.id===tid);
+  if(eventPairIs(t)){toast('이벤트 대회는 개인 신청 화면에서 신청해 주세요.','info');return;}
   const isIndividual=isIndividualTournament(t);
   const club=getRegClubInputValue();
 
@@ -14104,7 +14347,7 @@ function getAdvT(key,draw,teams,cfg){
   const res=[];
   (draw?.groups||[]).forEach((grp,gi)=>{
     const tids=grp?.teams||[],grpSize=tids.length;
-    const count=grpSize<=2?grpSize:Math.min(grpSize,Math.max(1,Number(draw?.advance||cfg?.advance||2)));
+    const count=grpSize<=2&&!draw?.eventPairDraw?grpSize:Math.min(grpSize,Math.max(1,Number(draw?.advance||cfg?.advance||2)));
     const matches=(G.matches[key]||[]).filter(m=>m.phase==='group'&&m.group===gi);
     const done=matches.length>0&&matches.every(m=>getMatchResultState(key,m).done);
     const stats=done?calcGS(key,gi,tids,teams):[];
@@ -14119,7 +14362,7 @@ function getPreviewAdvSlots(draw,cfg){
   const res=[];
   (draw?.groups||[]).forEach((grp,gi)=>{
     const grpSize=(grp?.teams||[]).length||0;
-    const advCount=grpSize<=2 ? grpSize : Math.min(grpSize,Math.max(1, Number(draw?.advance||cfg?.advance||2)));
+    const advCount=grpSize<=2&&!draw?.eventPairDraw ? grpSize : Math.min(grpSize,Math.max(1, Number(draw?.advance||cfg?.advance||2)));
     for(let rk=1; rk<=advCount; rk++) res.push({nm:`${grpLabel(gi)} ${rk}위`, gn:gi+1, rk, placeholder:true, grpSize});
   });
   return res;
@@ -14148,7 +14391,7 @@ function getPrelimResolvedLabelMap(key){
       const stats=calcGS(key,gi,tids,teams)||[];
       if(!stats.length) return;
       const grpSize=tids.length;
-      const advCount=grpSize<=2 ? grpSize : advDefault;
+      const advCount=grpSize<=2&&!draw?.eventPairDraw ? grpSize : Math.min(grpSize,advDefault);
       const topStats=stats.slice(0,advCount);
       if(!topStats.length) return;
       const resolved=topStats.every(row=>row && row.ti!=null && row.rank!=null && !row.tiePending);
@@ -14604,6 +14847,7 @@ function checkSameClub(teams){
 }
 
 function openDraw(tid,div){
+  if(eventPairIs(G.tournaments.find(t=>t.id===tid))){showPage('register');const ts=ge('regTS');if(ts){ts.value=tid;onRegTC();ge('regDS').value=div;renderRL();}return;}
   if(DW.isRunning){toast('진행 중인 추첨을 먼저 완료하세요','info');return;}
   if(!canManageBracket()){ toast('예선 추첨은 관리자 또는 경기진행자만 실행할 수 있습니다','error'); return; }
   const key=tid+'_'+div;
@@ -17643,6 +17887,11 @@ function onMainBracketModeChange(){
 window.onMainBracketModeChange=onMainBracketModeChange;
 
 function openMainDraw(tid,div){
+  if(eventPairIs(G.tournaments.find(t=>t.id===tid))){
+    const key=tid+'_'+div, prelim=(G.matches[key]||[]).filter(m=>m.phase==='group');
+    if(!prelim.length||!prelim.every(m=>getMatchResultState(key,m).done)){toast('예선 결과를 모두 입력한 뒤 본선을 생성해 주세요.','info');return;}
+    void createEventMainDraw(tid,div);return;
+  }
   if(gDS(G.tournaments.find(t=>t.id===tid),div).format==='roundrobin'){toast('전체 풀리그는 본선 없이 리그 성적으로 최종 순위를 정합니다.','info');return;}
   if(!canManageBracket()){ toast('본선 추첨은 관리자 또는 경기진행자만 실행할 수 있습니다','error'); return; }
   const key=tid+'_'+div, t=G.tournaments.find(t=>t.id===tid),
@@ -18705,7 +18954,13 @@ async function withMatchResultSaveLock(run){
   if(!status&&modal){status=document.createElement('div');status.id='matchResultSaveStatus';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.style.cssText='padding:10px;text-align:center;font-weight:800;color:#1565c0';const parent=buttons[0]?.parentElement||modal;parent.appendChild(status);}
   if(status){status.textContent='⏳ 저장 중입니다. 잠시 기다려 주세요.';status.style.color='#1565c0';}
   previous.forEach(({b})=>{b.disabled=true;b.textContent='⏳ 저장 중…';});
-  try{await run();}
+  try{
+    const originalKey=CM_key,originalId=CM_id;
+    if(eventPairIs(G.tournaments.find(t=>t.id===_k2td(originalKey||'').tid))){
+      if(!canManageBracket()||!await confirmEventOrganizer()||CM_key!==originalKey||CM_id!==originalId)return;
+    }
+    await run();
+  }
   catch(e){sl(false);matchResultSaveNotice('저장 실패: '+e.message,'error');}
   finally{matchResultSaveBusy=false;previous.forEach(({b,disabled,text})=>{b.disabled=disabled;b.textContent=text;});if(status?.textContent.startsWith('⏳'))status.textContent='입력 내용을 확인해 주세요.';}
 }
