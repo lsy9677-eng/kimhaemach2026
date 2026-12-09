@@ -9976,6 +9976,14 @@ function selectRegDivision(div){
 
 
 const eventPairDrafts = new Map();
+// The Firestore SDK may return the same map fields in a different order in a transaction.
+function eventRosterSignature(entries){
+  const canonical=value=>Array.isArray(value)?value.map(canonical)
+    :value!==null&&typeof value==='object'
+      ?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])]))
+      :value;
+  return JSON.stringify(entries.map(entry=>JSON.stringify(canonical(entry))).sort());
+}
 const eventPairIs = t => isEventPairDraw(MATCH_ORGANIZATION.id,t);
 const eventPairRef = (tid,div) => doc(db,'tournaments',tid,'eventPairDraws',eventDivisionId(div));
 const eventPairOpen = t => t?.status==='open' && !(t.regDeadlineDt && Date.parse(t.regDeadlineDt)<=Date.now());
@@ -10120,7 +10128,7 @@ async function openEventPrelimDraw(tid,div){
     const instructions=eventPairNode('p','자동 추첨으로 초안을 만들거나 현장에서 뽑은 이름을 직접 선택하세요. 홀수일 때 남는 1명은 대기로 표시됩니다.',ops);
     if(careerRequired)eventPairNode('p','개월 단위로 합산 구력이 비슷하도록 페어를 만듭니다. 같은 구력은 무작위로 섞고 년차만 있는 신청은 해당 년차의 중간값으로 계산합니다.',ops);
     const cfg=t.divSettings?.[div]||{},draftKey=tid+'|'+div;
-    const fingerprint=JSON.stringify(entries);
+    const fingerprint=eventRosterSignature(entries);
     let draft=eventPairDrafts.get(draftKey);
     if(!draft||draft.fingerprint!==fingerprint){draft={fingerprint,pairs:Array.from({length:Math.floor(entries.length/2)},()=>['','']),preferred:Number(cfg.grpSize)===2?2:3,advance:Number(cfg.advance)||2,groupSlots:null};eventPairDrafts.set(draftKey,draft);}
     const rosterOptions=[['','선택'],...entries.map(p=>[p.id,describe(p)])];
@@ -10265,7 +10273,7 @@ async function commitEventPairPrelim({t,div,entries,plan,preferred}){
     const current=tourSnap.data(),state=entrySnap.data();
     if(!eventPairIs(current)||!current.divisions?.includes(div)||current.status==='finished'||eventPairOpen(current))throw Error('접수가 마감된 이벤트에서만 확정할 수 있습니다.');
     if(state?.finalizedAt||drawSnap.exists())throw Error('이미 확정된 대진이 있습니다.');
-    if(JSON.stringify(state?.entries||[])!==JSON.stringify(entries))throw Error('신청 명단이 변경됐습니다. 새로고침 후 확인해 주세요.');
+    if(eventRosterSignature(state?.entries||[])!==eventRosterSignature(entries))throw Error('신청 명단이 실제로 바뀌었습니다. 편성 창을 다시 열고 최신 명단을 확인해 주세요.');
     regRefs.forEach((r,i)=>tx.set(r,teams[i]));
     matchRefs.forEach((r,i)=>tx.set(r,{...plan.matches[i],tournamentId:tid,division:div,createdAt:now,updatedAt:now}));
     tx.set(drawRef,draw);

@@ -6,7 +6,7 @@ if(!app.includes("void openEventPrelimDraw(tid,div);return;"))throw Error('Missi
 const html="<!doctype html><meta charset=utf-8><select id=regDS><option>테린이부</option></select><div id=box></div><pre id=result></pre>";
 const stub=String.raw`
 const MATCH_ORGANIZATION={id:'jangyu'}, db={}, ge=id=>document.getElementById(id),dl=x=>x;
-let AD=true,seq=0;const G={teams:{},matches:{},draws:{},_regIdsByKey:{},_matchIdsByKey:{}};
+let AD=true,seq=0,realRosterChange=false;const G={teams:{},matches:{},draws:{},_regIdsByKey:{},_matchIdsByKey:{}};
 const t={id:'test',type:'event_pair_draw',status:'open',divisions:['테린이부'],divSettings:{테린이부:{grpSize:3,advance:1}}};
 G.tournaments=[t];
 const enrolled=Array.from({length:10},(_,i)=>buildEventEntry('샘플 '+i,'테스트',{careerMonths:25+i,careerRequired:true}));
@@ -14,7 +14,7 @@ const records=new Map([['tournaments/test',t],['tournaments/test/eventPairDraws/
 const collection=(obj,name)=>name, doc=(...a)=>typeof a[0]==='string'?a[0]+'/'+ ++seq:a.slice(1).join('/');
 const snap=k=>({data:()=>structuredClone(records.get(k)),exists:()=>records.has(k)});
 const getDocFromServer=async k=>snap(k), getDocsFromServer=async()=>({docs:[]}),query=()=>{},where=()=>{};
-const runTransaction=async(db,cb)=>{const writes=[];const tx={get:async k=>snap(k),set:(k,v,o)=>writes.push([k,v,o]),update:(k,v)=>writes.push([k,v,{merge:true}])};await cb(tx);writes.forEach(([k,v,o])=>records.set(k,structuredClone(o?.merge?{...records.get(k),...v}:v)));};
+const runTransaction=async(db,cb)=>{const writes=[];const tx={get:async k=>k.includes('/eventPairDraws/')?{data:()=>{const d=snap(k).data();d.entries=d.entries.map((e,i)=>Object.fromEntries(Object.entries(i===0&&realRosterChange?{...e,club:'소속 변경'}:e).reverse())).reverse();return d;}}:snap(k),set:(k,v,o)=>writes.push([k,v,o]),update:(k,v)=>writes.push([k,v,{merge:true}])};await cb(tx);writes.forEach(([k,v,o])=>records.set(k,structuredClone(o?.merge?{...records.get(k),...v}:v)));};
 const increment=n=>n, pastArchiveLocalInvalidation=()=>{},fetchTournamentBundle=async()=>{},usesGuideAuthentication=()=>false,requireGuideUploadAdministrator=async()=>{},authenticateGuideUpload=async()=>{};
 const showPage=()=>{},renderBracket=()=>{},toast=()=>{};
 const renderRL=()=>{delete ge('box').dataset.eventPairKey;renderEventPairRegistration(ge('box'),t);};
@@ -50,7 +50,10 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg);};
  btn('페어·조 확정 및 예선 생성').click();
  assert(!btn('확정하고 저장').hidden&&dialog.textContent.includes('예선 2조를 확정할까요?'),'inline confirmation did not appear');
  assert(!records.has('draws/test_테린이부'),'opening confirmation wrote data');
- btn('확정하고 저장').click();await settle();
+ realRosterChange=true;btn('확정하고 저장').click();await settle();
+ assert(dialog.open&&dialog.textContent.includes('신청 명단이 실제로 바뀌었습니다'),'changed roster was not rejected');
+ assert(!records.has('draws/test_테린이부'),'real roster change wrote data');
+ realRosterChange=false;btn('확정하고 저장').click();await settle();
  assert(!dialog.open,'modal did not close after save');
  assert(G.teams['test_테린이부'].length===5&&G.matches['test_테린이부'].length===4,'wrong counts');
  assert(G.draws['test_테린이부'].groups[0].teams.join(',')==='1,0,2','manual groups overwritten');
