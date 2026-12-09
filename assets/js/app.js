@@ -18758,7 +18758,7 @@ function openEventScoreEditor(key,m){
   let d=ge('eventGameScoreDialog');
   if(!d){d=eventPairNode('dialog','',document.body);d.id='eventGameScoreDialog';d.setAttribute('aria-label','경기 스코어 입력');d.style.cssText='position:fixed;inset:0;margin:auto;width:min(440px,calc(100vw - 24px));height:fit-content;max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:auto;padding:clamp(14px,4vw,22px);border:1px solid #cbd5e1;border-radius:16px;box-shadow:0 18px 56px #0f172a40';}
   d.replaceChildren();eventPairNode('h3','경기 스코어 입력',d);
-  eventPairNode('p','진 팀의 점수(0~5)를 입력하면 상대가 6점으로 채워집니다. 두 점수 모두 직접 수정할 수 있습니다.',d).style.cssText='margin:6px 0 16px;color:var(--text2,#475569);line-height:1.5';
+  eventPairNode('p','진 팀의 0~5점 버튼을 누르면 상대에게 6점이 들어갑니다. 다른 점수는 입력칸에서 직접 수정할 수 있습니다.',d).style.cssText='margin:6px 0 16px;color:var(--text2,#475569);line-height:1.5';
   const form=eventPairNode('form','',d),row=eventPairNode('div','',form);
   row.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px';
   function field(name,val){
@@ -18766,10 +18766,39 @@ function openEventScoreEditor(key,m){
     l.style.cssText='display:grid;grid-template-rows:1fr auto;gap:6px;min-width:0;align-items:end;text-align:center;overflow-wrap:anywhere;font-weight:700';
     eventPairNode('span',name,l);
     const i=eventPairNode('input','',l);i.style.cssText='width:100%;min-width:0;box-sizing:border-box;text-align:center;font-size:1.25rem;font-weight:800';
-    i.className='form-input';i.type='number';i.inputMode='numeric';i.min='0';i.max='99';i.step='1';i.required=true;i.value=val??'';return i;
+    i.className='form-input';i.type='text';i.inputMode='numeric';i.maxLength=2;i.pattern='[0-9]{1,2}';i.required=true;i.value=val??'';return i;
   }
   const previousRubber=m.rubbers?.[0];
   const s1=field(tdn(t1,key,m.t1),previousRubber?.score1),s2=field(tdn(t2,key,m.t2),previousRubber?.score2);
+  const quick=eventPairNode('div','',form);
+  quick.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:8px';
+  const choices=[];
+  function refreshScoreButtons(){
+    for(const {button,input,value} of choices){
+      const selected=input.value===String(value);
+      button.className=selected?'btn btn-primary':'btn btn-outline';
+      button.setAttribute('aria-pressed',String(selected));
+    }
+  }
+  function buttons(input,opponent,team){
+    const group=eventPairNode('div','',quick);group.setAttribute('role','group');group.setAttribute('aria-label',team+' 점수 선택');
+    group.style.cssText='display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px';
+    for(let value=0;value<=6;value++){
+      const button=eventPairButton(String(value),group,()=>{
+        if(save.disabled)return;
+        input.value=String(value);
+        autoField=null;
+        if(value<6){opponent.value='6';autoField=opponent;}
+        else if(opponent.value==='6'){opponent.value='';}
+        refreshScoreButtons();
+        status.textContent='';
+      });
+      button.dataset.score=String(value);
+      button.setAttribute('aria-label',team+' '+value+'점');
+      button.style.cssText='min-width:0;padding:0;min-height:38px;height:38px;justify-content:center;font-size:1rem';
+      choices.push({button,input,value});
+    }
+  }
   const status=eventPairNode('p','',form);status.setAttribute('role','status');
   let autoField=null;
   function fillOpponent(input,opponent){
@@ -18781,8 +18810,9 @@ function openEventScoreEditor(key,m){
       opponent.value='';autoField=null;
     }
   }
-  s1.addEventListener('input',()=>fillOpponent(s1,s2));
-  s2.addEventListener('input',()=>fillOpponent(s2,s1));
+  s1.addEventListener('input',()=>{fillOpponent(s1,s2);refreshScoreButtons();});
+  s2.addEventListener('input',()=>{fillOpponent(s2,s1);refreshScoreButtons();});
+  buttons(s1,s2,tdn(t1,key,m.t1));buttons(s2,s1,tdn(t2,key,m.t2));refreshScoreButtons();
   const actions=eventPairNode('div','',form);
   actions.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px';
   const save=eventPairNode('button','스코어 저장',actions);save.type='submit';save.className='btn btn-primary';
