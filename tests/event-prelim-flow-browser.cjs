@@ -4,6 +4,7 @@ const app=fs.readFileSync('assets/js/app.js','utf8'), model=fs.readFileSync('ass
 const ui=app.slice(app.indexOf('const eventPairDrafts'),app.indexOf('function mountRegisterFormInline'));
 if(!app.includes("void openEventPrelimDraw(tid,div);return;"))throw Error('Missing bracket entry route');
 const extra=app.slice(app.indexOf("function getAdvT("),app.indexOf("function getPrelimResolvedLabelMap(",app.indexOf("function getAdvT(")))+'\n'+app.slice(app.indexOf("function getPrelimResolvedLabelMap("),app.indexOf("window.syncIndividualMainBracketFromPrelim",app.indexOf("function getPrelimResolvedLabelMap(")))+'\n'+app.slice(app.indexOf("function buildMainMatches("),app.indexOf("let ME=",app.indexOf("function buildMainMatches(")))+'\n'+app.slice(app.indexOf("function bracketPhasePublishedDefault("),app.indexOf("function bracketKeyPublished(",app.indexOf("function bracketPhasePublishedDefault(")));
+const scoreUI=app.slice(app.indexOf('function parseEventGameScore('),app.indexOf('function openM3('));
 const html="<!doctype html><meta charset=utf-8><select id=regDS><option>테린이부</option></select><div id=box></div><pre id=result></pre>";
 const stub=String.raw`
 const MATCH_ORGANIZATION={id:'jangyu'}, db={}, ge=id=>document.getElementById(id),dl=x=>x;
@@ -18,6 +19,7 @@ const getDocFromServer=async k=>snap(k), getDocsFromServer=async()=>({docs:[]}),
 const runTransaction=async(db,cb)=>{const writes=[];const tx={get:async k=>k.includes('/eventPairDraws/')?{data:()=>{const d=snap(k).data();d.entries=d.entries.map((e,i)=>Object.fromEntries(Object.entries(i===0&&realRosterChange?{...e,club:'소속 변경'}:e).reverse())).reverse();return d;}}:snap(k),set:(k,v,o)=>writes.push([k,v,o]),update:(k,v)=>writes.push([k,v,{merge:true}])};await cb(tx);writes.forEach(([k,v,o])=>records.set(k,structuredClone(o?.merge?{...records.get(k),...v}:v)));};
 const increment=n=>n, pastArchiveLocalInvalidation=()=>{},fetchTournamentBundle=async()=>{},usesGuideAuthentication=()=>false,requireGuideUploadAdministrator=async()=>{},authenticateGuideUpload=async()=>{};
 const showPage=()=>{},renderBracket=()=>{},toast=()=>{};
+const getMatchTeamObjects=(key,m)=>({t1:G.teams[key][m.t1],t2:G.teams[key][m.t2]});let lastScore=null;const persistSingleMatchDoc=async(key,m)=>{lastScore=structuredClone(m);};const stM=async()=>{},autoAdv=async()=>{};
 const gDS=(t,d)=>t.divSettings[d],grpLabel=i=>(i+1)+'조',sl=()=>{},setMainSectionCollapsed=()=>{},esc=x=>x;
 const getMainEntryBracketLabel=e=>e.placeholder?e.nm:grpLabel(e.gn-1)+' '+e.rk+'위';
 const _k2td=()=>({tid:'test',div:'테린이부'}),tdn=t=>t.players.join(' / ');
@@ -92,10 +94,19 @@ const assert=(ok,msg)=>{if(!ok)throw Error(msg);};
  G.matches[testKey].forEach(m=>m.winner=m.t1);
  const resolved={...bracket[0]};G.matches[testKey].push(resolved);
  assert(syncIndividualMainBracketFromPrelim(testKey)&&Number.isInteger(resolved.t1)&&Number.isInteger(resolved.t2)&&resolved.t1!==resolved.t2,'precomputed slots did not resolve');
+
+ const example=G.matches[testKey].find(m=>m.phase==='group');
+ openEventScoreEditor(testKey,example);
+ const scoreDialog=ge('eventGameScoreDialog'), scoreForm=scoreDialog.querySelector('form'), scoreInputs=scoreForm.querySelectorAll('input');
+ assert(scoreDialog.open&&scoreInputs.length===2&&!/사진|제출|1:0/.test(scoreDialog.textContent),'score dialog contains an order workflow');
+ scoreInputs[0].value='4';scoreInputs[1].value='4';scoreForm.dispatchEvent(new Event('submit',{cancelable:true}));await settle();
+ assert(lastScore===null&&scoreDialog.open,'tied score was saved');
+ scoreInputs[0].value='6';scoreInputs[1].value='3';scoreForm.dispatchEvent(new Event('submit',{cancelable:true}));await settle();
+ assert(!scoreDialog.open&&lastScore.rubbers[0].score1===6&&lastScore.rubbers[0].score2===3&&lastScore.winner===example.t1,'actual game score or winner not saved');
  ge('result').textContent='PASS';
 }catch(e){ge('result').textContent='FAIL: '+e.message;}})();
 `;
 const d=fs.mkdtempSync(p.join(os.tmpdir(),'event-flow-ui-'));const f=p.join(d,'index.html');
-fs.writeFileSync(f,html+'<script>'+model+ui+extra+stub+'</script>');
+fs.writeFileSync(f,html+'<script>'+model+ui+extra+scoreUI+stub+'</script>');
 const r=cp.spawnSync('C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--disable-background-networking','--disable-gpu','--user-data-dir='+p.join(d,'profile'),'--virtual-time-budget=5000','--dump-dom',require('url').pathToFileURL(f).href],{encoding:'utf8',timeout:30000});
 const m=r.stdout?.match(/<pre id="result">([^<]*)/);console.log(m?.[1]||r.stderr);if(m?.[1]!=='PASS')process.exitCode=1;

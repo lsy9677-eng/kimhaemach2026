@@ -271,6 +271,7 @@ function getTournamentTypeById(tid){
 function isIndividualTournament(t){
   return (t?.type||'team')==='individual_pair';
 }
+function isEventPairMatch(key){return eventPairIs(G.tournaments.find(t=>String(key).startsWith(t.id+'_')));}
 function isIndividualByKey(key=''){
   const tid=String(key||'').split('_')[0]||'';
   return getTournamentTypeById(tid)==='individual_pair';
@@ -11959,7 +11960,7 @@ function renderMatchProgressSummary(key){
   const [tid,div]=key.split('_');
   const teams=G.teams[key]||[];
   const isIndividualMode=isIndividualByKey(key);
-  const useOrder=!!G.meta.onlineOrderEnabled && !isIndividualMode;
+  const useOrder=!!G.meta.onlineOrderEnabled && !isIndividualMode && !isEventPairMatch(key);
   const estimatedMainTotal = showMain?estimateMainBracketMatchCount(key):0;
   if(isIndividualMode) return '';
   if(!list.length && !estimatedMainTotal) return '';
@@ -12027,7 +12028,7 @@ function renderMatchProgressSummary(key){
       const th=getRoundVisualTheme(roundLabel,m.phase||'');
       const canEdit=AD||OP||canEditMatchByClubMember(key,m);
       const status=st.started?`진행중 ${st.disp1??st.sc1}:${st.disp2??st.sc2}`:'대기';
-      const opText=useOrder?'📝 오더·결과':'⚡ 결과입력';
+      const opText=isEventPairMatch(key)?'스코어 입력':useOrder?'📝 오더·결과':'⚡ 결과입력';
       return `<div class="main-status-row" data-nav-match-key="${esc(key)}" data-nav-match-id="${esc(mid)}" style="padding:8px 9px;border-radius:10px;background:${th.softBg};border:1.5px solid ${th.bd};display:flex;align-items:center;gap:7px;flex-wrap:wrap">
         <span class="ms-round-chip" style="background:${th.chipBg};color:${th.chipFg};border:1px solid ${th.bd}">${m.phase==='main'?'🏆':'🎾'} ${roundLabel}</span>
         <span style="font-size:.72rem;font-weight:800;color:${st.started?'#b45309':'#64748b'}">${status}</span>
@@ -13461,7 +13462,8 @@ function openSimpleMatchDetail(key,mid){
   const dn1=t1?tdn(t1,key,m.t1):(m.source1Label||'TBD');
   const dn2=t2?tdn(t2,key,m.t2):(m.source2Label||'TBD');
   const st=getMatchResultState(key,m);
-  const rubbers=visibleMatchOrderRubbers(key,m);
+  const scoreOnly=isEventPairMatch(key);
+  const rubbers=scoreOnly?[]:visibleMatchOrderRubbers(key,m);
   const rows=rubbers.length?rubbers.map((rb,i)=>{
     const p1=Array.isArray(rb?.players1)?rb.players1.filter(Boolean).join('/'):'';
     const p2=Array.isArray(rb?.players2)?rb.players2.filter(Boolean).join('/'):'';
@@ -13508,13 +13510,13 @@ function openSimpleMatchDetail(key,mid){
       <div style="text-align:center;font-size:1.35rem;font-weight:950;color:#0f2b55">${st.done?`${st.disp1??st.sc1}:${st.disp2??st.sc2}`:'vs'}</div>
       <div style="text-align:center;font-size:.95rem;font-weight:900">${dn2}${m.winner===m.t2?' 🏆':''}</div>
     </div>
-    <div style="border:1px solid #dbe3ef;border-radius:11px;overflow:hidden">
+    ${scoreOnly?'':`<div style="border:1px solid #dbe3ef;border-radius:11px;overflow:hidden">
       <div style="display:grid;grid-template-columns:minmax(0,1fr) 54px minmax(0,1fr);gap:6px;padding:7px 9px;background:#eef3f9;color:#475569;font-size:.7rem;font-weight:800">
         <span>${dn1}</span><span style="text-align:center">점수</span><span style="text-align:right">${dn2}</span>
       </div>${rows}
-    </div>
+    </div>`}
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
-      ${(AD||OP||canEditMatchByDirector(key,m)||canEditMatchByClubMember(key,m)||isPublicResultEntryEnabled())?`<button class="btn btn-primary" onclick="openMatchOperationsEdit('${key}','${m.id}')">✏️ 결과 수정</button>`:''}
+      ${(scoreOnly?AD&&!m.bye:(AD||OP||canEditMatchByDirector(key,m)||canEditMatchByClubMember(key,m)||isPublicResultEntryEnabled()))?`<button class="btn btn-primary" onclick="openMatchOperationsEdit('${key}','${m.id}')">✏️ 결과 수정</button>`:''}
       <button class="btn btn-outline" onclick="cm('mSimpleMatchDetail')">닫기</button>
     </div>
   </div>`;
@@ -13575,7 +13577,7 @@ function matchOrderRecordStatus(key,m,side){
   return {name:tdn(team,key,side===1?m.t1:m.t2),photo:!!_orderPhotoGetSaved(m,side),filled,count,scoreFilled};
 }
 function matchOrderRecordBadges(key,m){
-  if(!m||m.bye||isIndividualByKey(key))return '';
+  if(!m||m.bye||isIndividualByKey(key)||isEventPairMatch(key))return '';
   const rows=[1,2].map(side=>matchOrderRecordStatus(key,m,side)).filter(Boolean);
   if(!rows.length)return '';
   const allComplete=rows.length===2&&rows.every(r=>r.filled===r.count&&r.scoreFilled===r.count);
@@ -13586,6 +13588,11 @@ function matchOrderRecordBadges(key,m){
 }
 function mCard(m,key,dn1,dn2,done,sc1,sc2,label){
   if(!bracketKeyPublished(key,m.phase==='group'?'prelim':'main'))return '';
+  if(isEventPairMatch(key)){
+    const state=getMatchResultState(key,m),ready=!m.bye&&m.t1!=null&&m.t2!=null;
+    const button=state.done&&!m.bye||ready&&AD;
+    return `<div class="m3card" id="${getMatchCardDomId(key,m.id)}" data-match-id="${esc(m.id)}" style="padding:12px;margin-bottom:8px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="m3badge">${label||'경기'}</span><span>${m.court?'🎾 '+esc(m.court):''}</span><b>${state.done?'완료':ready?'대기':'진출팀 대기'}</b></div><div style="margin:8px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(dn1)}</strong><b>${m.bye?'부전승':state.done?state.disp1+' : '+state.disp2:'vs'}</b><strong>${esc(dn2)}</strong></div>${button?`<button type="button" class="btn ${state.done?'btn-outline':'btn-accent'}" onclick="openMatchOperations('${esc(key)}','${esc(m.id)}')">${state.done?'스코어 확인':'스코어 입력'}</button>`:''}</div>`;
+  }
   const wn1=done&&m.winner===m.t1,wn2=done&&m.winner===m.t2;
   const rbs=visibleMatchOrderRubbers(key,m);
   const indivMode=isIndividualByKey(key);
@@ -14367,8 +14374,9 @@ function calcGS(key,gi,tidxs,teams){
       const state=getMatchResultState(key,m);
       if(!state.done || state.winner==null)return;
       played++;
-      const score1=Number(indivMode?state.disp1:state.sc1)||0;
-      const score2=Number(indivMode?state.disp2:state.sc2)||0;
+      const gameScores=indivMode||isEventPairMatch(key);
+      const score1=Number(gameScores?state.disp1:state.sc1)||0;
+      const score2=Number(gameScores?state.disp2:state.sc2)||0;
       gw+=isT1?score1:score2;
       gl+=isT1?score2:score1;
       if(state.winner===ti)w++;else l++;
@@ -14433,7 +14441,7 @@ function getMatchResultState(key,m){
   const simpleResult=normalizeSimpleResult(m.simpleResult,totalRubbers,m.phase);
   if(simpleResult && m.simpleResult?.confirmed){const winner=simpleResult.winnerSide===1?m.t1:m.t2;return {done:true,started:true,sc1:simpleResult.score1,sc2:simpleResult.score2,disp1:simpleResult.score1,disp2:simpleResult.score2,winner,totalRubbers,simpleResult:true,detailsPending:!(Array.isArray(m.rubbers)&&m.rubbers.some(rb=>Array.isArray(rb?.players1)&&rb.players1.length||Array.isArray(rb?.players2)&&rb.players2.length))};}
   const rubbers=Array.isArray(m.rubbers)?m.rubbers:[];
-  const indivMode=isIndividualByKey(key);
+  const indivMode=isIndividualByKey(key)||isEventPairMatch(key);
   let sc1=0, sc2=0, started=false;
   let disp1=0, disp2=0;
   rubbers.forEach((rb, idx)=>{
@@ -18738,6 +18746,56 @@ function ensureM3AdminSubmitButtons(){
   return {homeBtn,awayBtn};
 }
 
+function parseEventGameScore(a,b){
+  if(!/^\d{1,2}$/.test(String(a))||!/^\d{1,2}$/.test(String(b))||Number(a)===Number(b))throw Error('두 팀의 게임 점수를 0~99 사이의 서로 다른 정수로 입력해 주세요.');
+  const score1=Number(a),score2=Number(b);
+  return {score1,score2,winner:score1>score2?0:1};
+}
+function openEventScoreEditor(key,m){
+  if(!AD||m.bye){openSimpleMatchDetail(key,m.id);return;}
+  const {t1,t2}=getMatchTeamObjects(key,m);
+  if(!t1||!t2){toast('양쪽 진출팀이 확정된 뒤 스코어를 입력할 수 있습니다.','info');return;}
+  let d=ge('eventGameScoreDialog');
+  if(!d){d=eventPairNode('dialog','',document.body);d.id='eventGameScoreDialog';d.setAttribute('aria-label','경기 스코어 입력');d.style.cssText='width:min(440px,calc(100% - 24px));padding:18px;border:1px solid #cbd5e1;border-radius:16px';}
+  d.replaceChildren();eventPairNode('h3','경기 스코어 입력',d);
+  eventPairNode('p','복식 경기의 게임 점수를 입력하세요. 예: 6 : 3',d);
+  const form=eventPairNode('form','',d),row=eventPairNode('div','',form);
+  row.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:12px';
+  function field(name,val){
+    const l=eventPairNode('label',name,row),i=eventPairNode('input','',l);
+    i.className='form-input';i.type='number';i.inputMode='numeric';i.min='0';i.max='99';i.step='1';i.required=true;i.value=val??'';return i;
+  }
+  const previousRubber=m.rubbers?.[0];
+  const s1=field(tdn(t1,key,m.t1),previousRubber?.score1),s2=field(tdn(t2,key,m.t2),previousRubber?.score2);
+  const status=eventPairNode('p','',form);status.setAttribute('role','status');
+  const save=eventPairNode('button','스코어 저장',form);save.type='submit';save.className='btn btn-primary';
+  const close=eventPairButton('닫기',form,()=>{if(!save.disabled)d.close();});
+  d.oncancel=e=>{if(save.disabled)e.preventDefault();};
+  form.onsubmit=async e=>{
+    e.preventDefault();if(!AD||save.disabled)return;
+    const list=G.matches[key]||[],current=list.find(x=>String(x.id)===String(m.id));
+    if(!current||current.t1!==m.t1||current.t2!==m.t2||current.bye){status.textContent='대진이 변경됐습니다. 창을 닫고 다시 열어 주세요.';return;}
+    let result;try{result=parseEventGameScore(s1.value,s2.value);}catch(err){status.textContent=err.message;return;}
+    const winner=result.winner===0?current.t1:current.t2;
+    const mainStarted=list.some(x=>x.phase==='main'&&!x.bye&&getMatchResultState(key,x).started);
+    const next=list.find(x=>x.phase==='main'&&x.round===current.round+1&&x.slot===Math.floor(current.slot/2));
+    if(current.winner!=null&&((current.phase==='group'&&mainStarted)||(current.phase==='main'&&winner!==current.winner&&next&&getMatchResultState(key,next).started))){status.textContent='다음 경기가 이미 진행됐습니다. 기존 대진을 보호하기 위해 결과를 바꿀 수 없습니다.';return;}
+    save.disabled=close.disabled=true;status.textContent='저장 중…';
+    let saved=false;const before={...current};
+    try{
+      if(!await confirmEventOrganizer()){status.textContent='운영자 Google 로그인이 필요합니다.';return;}
+      Object.assign(current,{winner,simpleResult:null,rubbers:[{...result,players1:[...(t1.players||[])],players2:[...(t2.players||[])],tiebreak:false}]});
+      await persistSingleMatchDoc(key,current);saved=true;
+      if(current.phase==='group'&&syncIndividualMainBracketFromPrelim(key))await stM(key);
+      if(current.phase==='main'&&winner!==before.winner)await autoAdv(key,current.id);
+      d.close();toast('스코어 저장 완료: '+result.score1+' : '+result.score2,'success');renderBracket();
+    }catch(err){
+      if(!saved){Object.assign(current,before);if(!Object.hasOwn(before,'simpleResult'))delete current.simpleResult;status.textContent='스코어를 저장하지 못했습니다. '+err.message;}
+      else status.textContent='스코어는 저장됐지만 본선 반영에 실패했습니다. 대진표에서 확인해 주세요.';
+    }finally{save.disabled=close.disabled=false;}
+  };
+  if(!d.open)d.showModal();s1.focus();
+}
 function openM3(key,mid,forceEdit=false){
   const m=(G.matches[key]||[]).find(m=>String(m.id)===String(mid));if(!m)return;
   // PHASE91: 완료된 경기는 어떤 진입 경로에서도 결과 요약을 먼저 보여준다.
@@ -18746,6 +18804,7 @@ function openM3(key,mid,forceEdit=false){
     const completedState=getMatchResultState(key,m);
     if(completedState.done){ openSimpleMatchDetail(key,mid); return; }
   }
+  if(isEventPairMatch(key)){openEventScoreEditor(key,m);return;}
   const indivAuth=getIndividualResultAuthState(key,m);
   const readOnlyView=!!window.__MATCH_READ_ONLY_VIEW;
   if(!readOnlyView && !(AD||canEditMatchByDirector(key,m)||indivAuth.allowed||isPublicResultEntryEnabled())){
@@ -21126,7 +21185,7 @@ function renderDashboard(metricsOnly=false){
       const onClickFn=isOngoing?`goBracket('${at.id}','${d}')`:`openRoster('${at.id}','${d}')`;
       // 홈 현재 부서 진행 현황에는 상세 오더 목록 대신 요약만 표시
       let orderHtml='';
-      if(G.meta.onlineOrderEnabled && isOngoing && allMs.length>0){
+      if(!event && G.meta.onlineOrderEnabled && isOngoing && allMs.length>0){
         const allMatchMs=allMs.filter(m=>!m.bye);
         let s1cnt=0,s2cnt=0,bothCnt=0;
         allMatchMs.forEach(m=>{
