@@ -781,7 +781,7 @@ import{projectSharedRegistry,projectSharedCertificates,resolveSharedAge65}from'.
 import{withGuideDeadline,uploadGuideWithProgress,guideAssetsForSave}from'./guide-upload.js';
 import { guideDocumentSignature, persistTournamentGuideEdit } from './tournament-guide-save.js?v=1';
 import{teamRegistrationLabels,planTeamLabelEdit}from'./team-labels.js';
-import{usesGuideAuthentication,authenticateGuideUpload,requireGuideUploadAdministrator}from'./guide-auth.js';
+import{usesGuideAuthentication,authenticateGuideUpload,requireGuideUploadAdministrator,watchGoogleOrganizer,signOutGoogleOrganizer,hasGuideAuthentication}from'./guide-auth.js?v=2';
 import{normalizeCourtGroups,expandCourtGroups,buildCourtList,uniqueCourtList,getCourtGroupCount,resolveAllowedCourts,buildCourtShareMap,getCourtShareLevel,getCourtShareSummary}from'./courts.js';
 import{getCourtBoardDisplayLimitsForMatch,splitCourtWaitingByDisplayLimit,getCourtBoardStatusCounts,sortCourtWaitingByPriority,getCourtQueueDisplayState,getCourtBoardItemState}from'./court-status.js';
 import{normalizeCourtTarget,validateCourtMoveTarget,buildManualCourtMoveMeta,buildTeamCourtMovePatch,applyCourtMovePatch,buildCourtMoveOptions}from'./court-ops.js';
@@ -4737,7 +4737,21 @@ function showPage(n){
   }
 }
 
-function toggleAdmin(){ closeLoginMenu();
+let googleOrganizerActive=false,googleOrganizerLoginBusy=false,googleOrganizerSigningOut=false;
+async function toggleAdmin(){
+  closeLoginMenu();
+  if(!AD){om('mAdmin');return;}
+  if(googleOrganizerActive){
+    if(googleOrganizerSigningOut)return;
+    googleOrganizerSigningOut=true;
+    try{await signOutGoogleOrganizer();}
+    catch(e){toast('Google 로그아웃을 완료하지 못했습니다. 다시 시도해 주세요.','error');return;}
+    finally{googleOrganizerSigningOut=false;}
+    googleOrganizerActive=false;
+  }
+  clearAdminUI();
+}
+function clearAdminUI(silent=false){
   if(AD){
     AD=false;
     organizationLocalStorage.removeItem('adm');
@@ -4760,12 +4774,31 @@ function toggleAdmin(){ closeLoginMenu();
     updatePlayersAdminControls();
     renderOpStickyRibbonFromMarker(null);
     refreshRoleUI();
-    toast('로그아웃','info');
+    if(!silent)toast('로그아웃','info');
     const _ap=document.querySelector('.nav-tab.active')?.dataset?.page;
     if(_ap==='register'){renderRegisterDivisionOverview();renderRL();}
     try{ applyIndivLock(); }catch(e){}
-  } else om('mAdmin');
+  }
 }
+function syncGoogleOrganizer(user){
+  if(user){
+    organizationLocalStorage.removeItem('adm');
+    if(googleOrganizerActive&&AD)return;
+    googleOrganizerActive=true;applyAdminUI();
+    const pg=document.querySelector('.nav-tab.active')?.dataset?.page;
+    if(pg==='tournament')renderTL();
+    if(pg==='register'){renderRegisterDivisionOverview();renderRL();}
+    if(pg==='bracket')renderBracket();
+  }else if(googleOrganizerActive&&!googleOrganizerSigningOut){googleOrganizerActive=false;clearAdminUI(true);}
+}
+async function doGoogleOrganizerLogin(){
+  if(googleOrganizerLoginBusy)return;
+  googleOrganizerLoginBusy=true;const button=ge('googleOrganizerLoginBtn');if(button)button.disabled=true;
+  try{const user=await authenticateGuideUpload('organizer');if(!user)return;syncGoogleOrganizer(user);cm('mAdmin');toast('Google 운영자 로그인 완료','success');}
+  catch(e){toast(e.message,'error');}
+  finally{googleOrganizerLoginBusy=false;if(button)button.disabled=false;}
+}
+window.doGoogleOrganizerLogin=doGoogleOrganizerLogin;
 function applyAdminUI(){
   AD=true;
   OP=false;
@@ -10145,7 +10178,7 @@ async function openEventPrelimDraw(tid,div){
       draft.groupSlots=makeEventGroupSlots(draft.pairs.length,draft.preferred);renderGroupSlots();
     });
     renderPairs();
-    if(usesGuideAuthentication('guide'))eventPairButton('운영자 Google 인증',ops,async()=>{try{await authenticateGuideUpload('guide');status.textContent='운영자 인증을 완료했습니다.';}catch(e){status.textContent=e.message;}});
+    if(usesGuideAuthentication('guide')&&!hasGuideAuthentication())eventPairButton('운영자 Google 인증',ops,async()=>{try{await authenticateGuideUpload('guide');status.textContent='운영자 인증을 완료했습니다.';}catch(e){status.textContent=e.message;}});
     const save=eventPairButton('페어·조 확정 및 예선 생성',ops,async()=>{
       if(busy||!eventPairManager(t))return;
       if(eventPairOpen(t)){status.textContent='접수를 마감한 뒤 예선을 확정해 주세요.';return;}
@@ -30409,6 +30442,8 @@ window.addEventListener('pageshow',()=>{ try{ scheduleKimhaeMobileNavigationSync
 window.addEventListener('load',()=>{ try{ scheduleKimhaeMobileNavigationSync(); }catch(e){} });
 
 document.addEventListener('DOMContentLoaded',()=>{
+  if(ge('googleOrganizerLoginBtn'))ge('googleOrganizerLoginBtn').hidden=!!window.MATCH_RUNTIME.emulator;
+  watchGoogleOrganizer(syncGoogleOrganizer);
   installFixedAppHeader();
   installRegisterMobileLayoutStabilityStyle();
   scheduleRegisterSliderHeightGuard170();
