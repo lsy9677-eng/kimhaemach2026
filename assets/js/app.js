@@ -11960,6 +11960,7 @@ function renderMatchProgressSummary(key){
   const [tid,div]=key.split('_');
   const teams=G.teams[key]||[];
   const isIndividualMode=isIndividualByKey(key);
+  const eventScoreOnly=isEventPairMatch(key);
   const useOrder=!!G.meta.onlineOrderEnabled && !isIndividualMode && !isEventPairMatch(key);
   const estimatedMainTotal = showMain?estimateMainBracketMatchCount(key):0;
   if(isIndividualMode) return '';
@@ -12115,9 +12116,11 @@ function renderMatchProgressSummary(key){
     const grpMemo=getGroupMemo(key,gi);
     const grpCourts=getGroupDisplayCourts(key,gi);
     const courtText=grpCourts.length?`코트: ${grpCourts.join(' · ')}`:'코트: 미배정';
+    const needsTie=AD&&eventScoreOnly&&eventGroupNeedsTieDecision(key,gi);
     const groupOps=canManageBracket()?`<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:7px">
-      <button class="btn btn-outline" style="padding:4px 8px;font-size:.68rem" onclick="openGroupMemoModal('${key}',${gi})">📢 공지${grpMemo?' 수정':' 입력'}</button>
+      ${eventScoreOnly?'':`      <button class="btn btn-outline" style="padding:4px 8px;font-size:.68rem" onclick="openGroupMemoModal('${key}',${gi})">📢 공지${grpMemo?' 수정':' 입력'}</button>
       <button class="btn btn-outline" style="padding:4px 8px;font-size:.68rem" onclick="openGroupSmsModal('${key}',${gi})">📨 문자</button>
+`}
       <button class="btn btn-outline" style="padding:4px 8px;font-size:.68rem" onclick="openGroupCourtModal('${key}',${gi})">🎾 코트배정</button>
     </div>`:'';
     return `<div class="card${liveCls}" style="padding:10px 12px;background:${groupComplete?'#eff6ff':groupTheme.softBg};border:${groupComplete?'3px solid #2563eb':'1.5px solid '+groupTheme.bd};margin:0">
@@ -12133,9 +12136,9 @@ function renderMatchProgressSummary(key){
       <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:6px">
         <span style="font-size:.68rem;font-weight:700;color:var(--text3);background:#fff;border:1px solid var(--border);padding:3px 7px;border-radius:999px">🎾 ${courtText}</span>
         ${groupOps}
-        ${AD?`<button class="btn btn-outline" style="font-size:.68rem;padding:4px 8px" onclick="openTeamGroupTieDecision('${key}',${gi})">동률 판정</button>`:''}
+        ${(AD&&!eventScoreOnly||needsTie)?`<button class="btn btn-outline" style="font-size:.68rem;padding:4px 8px" onclick="openTeamGroupTieDecision('${key}',${gi})">동률 판정</button>`:''}
       </div>
-      ${grpMemo?renderNoticeTicker(grpMemo,'📢 공지(조)'):''}
+      ${!eventScoreOnly&&grpMemo?renderNoticeTicker(grpMemo,'📢 공지(조)'):''}
       ${standingsHtml(gi, s.matches)}
       ${pendingInGrp.length?`<div style="margin-top:8px;font-size:.74rem;font-weight:800;color:#334155;margin-bottom:4px">⚡ 경기 운영</div><div style="display:flex;flex-direction:column;gap:4px">${buildOrderChips(pendingInGrp)}</div>`:''}
       ${doneInGrp.length?`<div style="margin-top:8px;font-size:.74rem;font-weight:700;color:#1e3a8a;margin-bottom:4px">🏁 경기 결과</div><div style="display:flex;flex-direction:column;gap:4px">${doneInGrp.map(resultLine).join('')}</div>`:''}
@@ -13048,7 +13051,7 @@ function renderBracketHTMLForDiv(tid,div,isAll){
       const indivFlow=getIndividualGroupFlowText(key,gi);
       const indivCollapsed = indivMode ? !isIndividualGroupMatchesOpen(key, gi) : false;
       const grpMemo = getGroupMemo(key, gi);
-      const grpMemoHeaderUI = canManageBracket()
+      const grpMemoHeaderUI = isEventPairMatch(key)?'':canManageBracket()
         ? `<button class="btn btn-outline" style="padding:5px 13px;font-size:.82rem;white-space:nowrap;background:${grpMemo?'rgba(255,248,223,.22)':'rgba(255,255,255,.18)'};border:1.5px solid ${grpMemo?'#f6d365':'rgba(255,255,255,.5)'};color:${grpMemo?'#fff3bf':'white'};border-radius:999px;font-weight:700" onclick="openGroupMemoModal('${key}',${gi})">📢 공지(조)${grpMemo?' 수정':' 입력'}</button>`
         : (grpMemo?renderNoticeTicker(grpMemo,'📢 공지(조)',true):'');
       const simpleGroupHint = (grp.teams.length===2 && gms.length===1)
@@ -13069,14 +13072,14 @@ function renderBracketHTMLForDiv(tid,div,isAll){
             ${courtBadges}
             ${grpCourtShareBadges}
             ${grpMemoHeaderUI}
-            ${canManageBracket()?`<button class="btn btn-outline" style="padding:5px 13px;font-size:.88rem;white-space:nowrap;background:rgba(255,255,255,.18);border:1.5px solid rgba(255,255,255,.5);color:white;border-radius:999px;font-weight:700" onclick="openGroupSmsModal('${key}',${gi})">📨 문자보내기</button>`:''}
+            ${!isEventPairMatch(key)&&canManageBracket()?`<button class="btn btn-outline" style="padding:5px 13px;font-size:.88rem;white-space:nowrap;background:rgba(255,255,255,.18);border:1.5px solid rgba(255,255,255,.5);color:white;border-radius:999px;font-weight:700" onclick="openGroupSmsModal('${key}',${gi})">📨 문자보내기</button>`:''}
             ${canManageBracket()?`<button class="btn btn-outline" style="padding:5px 13px;font-size:.88rem;white-space:nowrap;background:rgba(255,255,255,.18);border:1.5px solid rgba(255,255,255,.5);color:white;border-radius:999px;font-weight:600" onclick="openGroupCourtModal('${key}',${gi})">🎾 코트배정</button>`:''}
             ${indivMode?`<button id="indivGroupToggle_${key}_${gi}" class="btn btn-outline" style="padding:5px 13px;font-size:.86rem;white-space:nowrap;background:rgba(255,255,255,.18);border:1.5px solid rgba(255,255,255,.5);color:white;border-radius:999px;font-weight:700" onclick="toggleIndividualGroupMatches('${key}',${gi})">📂 경기 보기</button>`:''}
           </div>
         </div>
-        ${grpMemo?renderNoticeTicker(grpMemo,'📢 공지(조)'):''}`;
+        ${!isEventPairMatch(key)&&grpMemo?renderNoticeTicker(grpMemo,'📢 공지(조)'):''}`;
       if(!indivMode){
-        if(AD)html+=`<button class="btn btn-outline" style="margin:6px;font-size:.75rem" onclick="openTeamGroupTieDecision('${key}',${gi})">동률 관리자 판정</button>`;
+        if(AD&&(!isEventPairMatch(key)||eventGroupNeedsTieDecision(key,gi)))html+=`<button class="btn btn-outline" style="margin:6px;font-size:.75rem" onclick="openTeamGroupTieDecision('${key}',${gi})">동률 관리자 판정</button>`;
         html+=`<div style="border-bottom:2px solid var(--border)">`;
         stats.forEach((s,r)=>{
           const isAdv=r<adv&&grpDone&&s.rank!=null&&!s.tiePending;
@@ -14341,6 +14344,12 @@ function sortTeamGroupStandings(key,gi,rows){
     }
     block.forEach((r,j)=>{const waiting=pending||r.tiePending;out.push({...r,rank:waiting?null:i+j+1,rankLabel:waiting?'동률·판정 대기':`${i+j+1}위`,tiePending:waiting,tieBasis:r.tieBasis||basis});});i=end;
   }return out;
+}
+function eventGroupNeedsTieDecision(key,gi){
+  const teamIndexes=G.draws[key]?.groups?.[gi]?.teams||[];
+  const matches=(G.matches[key]||[]).filter(m=>m.phase==='group'&&Number(m.group)===Number(gi)&&!m.bye);
+  if(!teamIndexes.length||!matches.length||!matches.every(m=>getMatchResultState(key,m).done))return false;
+  return calcGS(key,Number(gi),teamIndexes,G.teams[key]||[]).some(r=>r.tiePending);
 }
 async function openTeamGroupTieDecision(key,gi){
   if(!AD){toast('관리자만 동률 순위를 판정할 수 있습니다.','info');return;}
