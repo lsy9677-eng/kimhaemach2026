@@ -99,3 +99,12 @@ export function planEventMain(entries, rng = Math.random) {
   slots.forEach((slot,i)=>{const index=seedPositions[i];matchSlots[index]={...slot,id:index};});
   return {n,matchSlots,playInMatches:[]};
 }
+
+export function makeEventGroupSlots(count, preferred, {auto=false, rng=Math.random}={}){
+  const sizes=eventPrelimSizes(count,preferred);
+  if(!auto)return sizes.map(n=>Array(n).fill(null));
+  const teams=Array.from({length:count},(_,i)=>i);
+  for(let i=teams.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[teams[i],teams[j]]=[teams[j],teams[i]];}
+  let offset=0;
+  return sizes.map(n=>{const next=teams.slice(offset,offset+n);offset+=n;return next;});
+}
