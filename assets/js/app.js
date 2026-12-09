@@ -29880,7 +29880,14 @@ function outputBottomUpTreeHtml(tid,div,blank=false,interactive=false){
   let n=1;while(n<entrants.length)n*=2;while(entrants.length<n)entrants.push({name:'',team:null});
 
   // A4 가로 폭 최적화: 8/16/32팀 모두 한 장 폭에 맞도록 슬롯 폭을 제한
-  const width=Math.max(900,Math.min(1500,n*46)), baseY=352, stepY=57, levels=Math.log2(n), height=baseY+142;
+  const width=Math.max(900,Math.min(1500,n*46)),baseY=352,stepY=57,levels=Math.log2(n);
+  const pairSlots=!blank&&isEventPairMatch(key);
+  const pairNames=e=>String(e.name||'빈슬롯').split(/\s*\/\s*/).filter(Boolean);
+  const pairWidth=Math.max(14,Math.min(98,Math.floor(width/n)-6)),pairFont=pairWidth<38?10:pairWidth<58?12:14;
+  const charsPerLine=Math.max(1,Math.floor((pairWidth-10)/(pairFont*1.2)));
+  const lineBudget=Math.max(1,...entrants.map(e=>pairNames(e).reduce((sum,name)=>sum+Math.ceil(Array.from(name).length/charsPerLine),0)));
+  const slotHeight=pairSlots?Math.max(112,54+lineBudget*Math.ceil(pairFont*1.32)):116;
+  const height=baseY+slotHeight+26;
   const x=i=>(i+.5)*width/n, BLUE='#1565c0', THIN='#a9b8cc';
 
   const winnerTeam=m=>{
@@ -29944,7 +29951,7 @@ function outputBottomUpTreeHtml(tid,div,blank=false,interactive=false){
     return chars.map(ch=>`<span style="display:block;line-height:1.02;height:1.02em;overflow:visible">${outputEsc(ch)}</span>`).join('');
   };
   const boxes=entrants.map((e,i)=>{
-    const xx=x(i), bw=Math.max(27,Math.min(42,width/n-3));
+    const xx=x(i), bw=pairSlots?pairWidth:Math.max(27,Math.min(42,width/n-3));
     const bg=e.byeSlot?'#fff8dc':(i%2?'#f8fbff':'#edf5ff');
     const border=e.byeSlot?'#e0a400':'#9fb4cf';
     const color=e.byeSlot?'#9a6700':'#10213d';
@@ -29960,8 +29967,8 @@ function outputBottomUpTreeHtml(tid,div,blank=false,interactive=false){
     const qClick=quickEditable?`onclick="event.stopPropagation();openPyramidSlotQuickEdit('${key}','${String(e.matchId).replace(/'/g,"\\'")}',${Number(e.side)})"`:'';
     const qTitle=quickEditable?'title="눌러서 팀/부전승 선택"':'';
     const editBadge=quickEditable?`<div style="position:absolute;right:-5px;bottom:-5px;z-index:8;width:17px;height:17px;border-radius:50%;background:#1565c0;color:#fff;border:2px solid #fff;box-shadow:0 1px 4px rgba(15,35,65,.25);display:flex;align-items:center;justify-content:center;font-size:8px;line-height:1">✎</div>`:'';
-    return `<div data-pyramid-team-key="${outputEsc(key)}" data-pyramid-team-index="${e.team==null?'':Number(e.team)}" ${qClick} ${qTitle} style="position:absolute;left:${xx}px;top:${baseY+4}px;transform:translateX(-50%);width:${bw}px;height:116px;border:${quickEditable?'2px':'1px'} solid ${quickEditable?'#6b9ddd':border};background:${bg};border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:visible;padding:0 1px 3px;cursor:${quickEditable?'pointer':'default'};box-shadow:${quickEditable?'0 3px 8px rgba(21,101,192,.12)':'none'};touch-action:manipulation">
-      ${editBadge}${srcBadge}<div class="pyramid-team-name" data-base-font="${teamFont}" data-max-readable-font="${maxReadableFont}" style="font-size:${teamFont}px;font-weight:950;color:${color};letter-spacing:0;max-height:78px;margin:auto 0;overflow:visible;text-shadow:0 0 .01px currentColor">${blank?'':verticalName(e.name||'빈슬롯')}</div>
+    return `<div data-pyramid-team-key="${outputEsc(key)}" data-pyramid-team-index="${e.team==null?'':Number(e.team)}" ${qClick} ${qTitle} style="position:absolute;left:${xx}px;top:${baseY+4}px;transform:translateX(-50%);width:${bw}px;height:${slotHeight}px;${pairSlots?'box-sizing:border-box;':''}border:${quickEditable?'2px':'1px'} solid ${quickEditable?'#6b9ddd':border};background:${bg};border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:visible;padding:0 1px 3px;cursor:${quickEditable?'pointer':'default'};box-shadow:${quickEditable?'0 3px 8px rgba(21,101,192,.12)':'none'};touch-action:manipulation">
+      ${editBadge}${srcBadge}${pairSlots?`<div class="pyramid-team-name pyramid-pair-names" style="width:100%;min-width:0;box-sizing:border-box;padding:6px 3px;line-height:1.25;overflow-wrap:anywhere;word-break:normal;display:grid;gap:4px;margin:auto 0;font-weight:900;font-size:${pairFont}px;color:${color}">${pairNames(e).map(name=>`<div>${outputEsc(name)}</div>`).join('')}</div>`:`<div class="pyramid-team-name" data-base-font="${teamFont}" data-max-readable-font="${maxReadableFont}" style="font-size:${teamFont}px;font-weight:950;color:${color};letter-spacing:0;max-height:78px;margin:auto 0;overflow:visible;text-shadow:0 0 .01px currentColor">${blank?'':verticalName(e.name||'빈슬롯')}</div>`}
     </div>`;
   }).join('');
 
