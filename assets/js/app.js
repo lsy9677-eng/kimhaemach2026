@@ -779,6 +779,7 @@ import{buildRegistrationRosterGrid,getRegistrationFormState,getWomenPairNoticeHt
 import{tournamentStatus,selectHomeTournament,renderHomeExperience,showRegistrationReceipt,installBracketNavigator}from'./experience-ui.js';
 import{projectSharedRegistry,projectSharedCertificates,resolveSharedAge65}from'./shared-age65.js';
 import{withGuideDeadline,uploadGuideWithProgress,guideAssetsForSave}from'./guide-upload.js';
+import { guideDocumentSignature, persistTournamentGuideEdit } from './tournament-guide-save.js?v=1';
 import{teamRegistrationLabels,planTeamLabelEdit}from'./team-labels.js';
 import{usesGuideAuthentication,authenticateGuideUpload,requireGuideUploadAdministrator}from'./guide-auth.js';
 import{normalizeCourtGroups,expandCourtGroups,buildCourtList,uniqueCourtList,getCourtGroupCount,resolveAllowedCourts,buildCourtShareMap,getCourtShareLevel,getCourtShareSummary}from'./courts.js';
@@ -7632,7 +7633,7 @@ function openET(tid){
   window._etDivList = existDivs.map(d=>({name:d, rub:(t.divSettings?.[d]?.doublesCount)||5, maxTeams:parseInt(t.divSettings?.[d]?.maxTeams||0)||0, courts:getDivisionConfiguredCourts(tid,d), locked:(G.teams[tid+'_'+d]||[]).length>0}));
   _renderEtDivList();
   GUIDE_FILES_EDIT=[];GUIDE_FILES_EDIT_PENDING=[];GUIDE_SELECTION_TASKS.edit=Promise.resolve();
-  GUIDE_EDIT_CONTEXT={id:crypto.randomUUID(),tid,baseline:'missing',status:'loading',error:null};
+  GUIDE_EDIT_CONTEXT={id:crypto.randomUUID(),tid,baseline:'missing',status:'loading',error:null,assetsTouched:false};
   beginGuideEditLoad(GUIDE_EDIT_CONTEXT,t);
   om('mET');
 }
@@ -7655,24 +7656,21 @@ async function saveET(){
     const deadline=ge('etRegDl')?.value||'';
     const fields={name:nm,date:ge('etDt').value,venue:ge('etVn').value.trim(),deadline:ge('etDl').value,regDeadlineDt:deadline?new Date(deadline).toISOString():'',status:ge('etSt').value,divisions:divs.map(d=>d.name),divSettings:ds,notice:ge('etNt').value.trim(),guideText:ge('etGuideText')?.value.trim()||'',guideUrl:ge('etGuideUrl')?.value.trim()||'',type:t.type||'team',courtGroups:getDraftCourtGroups('edit')};
     if(eventPairIs(t)){fields.divisions.forEach(eventDivisionId);fields.eventRegistrationEndsAt=deadline?new Date(deadline):null;}
-    setGuideSaveStatus('edit','기존 첨부 확인 중…');await ctx.loading;
-    if(ctx.error)throw new Error('기존 첨부를 불러오지 못했습니다. 첨부 다시 불러오기를 누른 뒤 저장해 주세요.');
-    await flushGuideUploads(tid,'edit');
-    const assets=guideAssetsForSave(GUIDE_FILES_EDIT);fields.hasGuideAssets=assets.length>0;
-    setGuideSaveStatus('edit','대회 정보와 요강 저장 중…');
+    let assets;
+    if(ctx.assetsTouched){
+      setGuideSaveStatus('edit','기존 첨부 확인 중…');await ctx.loading;
+      if(ctx.error)throw new Error('기존 첨부를 불러오지 못했습니다. 첨부 다시 불러오기를 누른 뒤 저장해 주세요.');
+      await flushGuideUploads(tid,'edit');
+      assets=guideAssetsForSave(GUIDE_FILES_EDIT);fields.hasGuideAssets=assets.length>0;
+    }
+    setGuideSaveStatus('edit',assets?'대회 정보와 첨부 저장 중…':'대회 정보 저장 중…');
     const tRef=doc(db,'tournaments',tid),gRef=doc(db,'tourGuides',tid);
-    await runTransaction(db,async tx=>{
-      const current=await tx.get(tRef),guide=await tx.get(gRef);
-      if(!current.exists())throw new Error('삭제된 대회입니다. 새로고침해 주세요.');
-      if(guideDocumentSignature(guide)!==ctx.baseline)throw new Error('다른 화면에서 요강이 변경됐습니다. 편집 창을 다시 열어 확인해 주세요.');
-      tx.update(tRef,{...fields,pastArchive:null,pastArchiveRevision:increment(1)});
-      tx.set(gRef,{assets,updatedAt:serverTimestamp()},{merge:true});
-    });
-    ctx.baseline=JSON.stringify(assets);Object.assign(t,fields);
+    await runTransaction(db,tx=>persistTournamentGuideEdit({tx,tRef,gRef,fields:{...fields,pastArchive:null,pastArchiveRevision:increment(1)},assets,baseline:ctx.baseline,serverTimestamp}));
+    Object.assign(t,fields);
     fbLog('대회 편집: '+nm,'✏️').catch(()=>console.warn('Saved guide audit log unavailable'));
     setGuideSaveStatus('edit','저장 완료');
     try{pastArchiveLocalInvalidation(tid);if(GUIDE_EDIT_CONTEXT===ctx)cm('mET');renderTL();}catch(e){console.warn('Saved guide display refresh failed');}
-    toast('대회와 요강 저장 완료 ✅','success');
+    toast(assets?'대회와 요강 저장 완료 ✅':'대회 정보 저장 완료 ✅','success');
   }catch(e){setGuideSaveStatus('edit','저장하지 못했습니다. '+e.message,true);toast('저장 실패: '+e.message,'error');console.warn('Tournament guide save failed',e.code||e.message);}
   finally{GUIDE_SAVE_BUSY=false;restore();sl(false);}
 }
@@ -24144,9 +24142,6 @@ async function saveRegistryFilteredImageHQ(){
 // ═══════════════════════════════════════════════════════
 //  📌 대회요강(텍스트/링크/파일) 업로드 & 표시
 // ═══════════════════════════════════════════════════════
-function guideDocumentSignature(snapshot){
-  return snapshot.exists()?JSON.stringify(Array.isArray(snapshot.data().assets)?snapshot.data().assets:null):'missing';
-}
 function beginGuideEditLoad(ctx,t){
   ctx.status='loading';ctx.error=null;
   ctx.loading=(async()=>{
@@ -24217,6 +24212,8 @@ function renderGuidePreview(mode){
 function removeGuideFile(mode, idx){
   if(GUIDE_SAVE_BUSY)return;
   const arr = _pickGuideStore(mode);
+  if(!arr[idx])return;
+  if(mode==='edit'&&GUIDE_EDIT_CONTEXT)GUIDE_EDIT_CONTEXT.assetsTouched=true;
   const id=arr[idx]?._uploadId,pending=mode==='edit'?GUIDE_FILES_EDIT_PENDING:GUIDE_FILES_CREATE_PENDING;
   if(id){const index=pending.findIndex(entry=>entry.id===id);if(index>=0)pending.splice(index,1);}
   arr.splice(idx,1);
@@ -24265,6 +24262,7 @@ let GUIDE_FILES_EDIT_PENDING   = [];
 function onGuideFilesSelected(input,mode){
   const files=[...(input.files||[])],ctx=mode==='edit'?GUIDE_EDIT_CONTEXT:null;
   if(!files.length)return Promise.resolve();
+  if(ctx)ctx.assetsTouched=true;
   const task=GUIDE_SELECTION_TASKS[mode].catch(()=>{}).then(async()=>{
     if(ctx){await ctx.loading;if(ctx.error)throw new Error('기존 첨부를 먼저 다시 불러와 주세요.');if(GUIDE_EDIT_CONTEXT!==ctx)return;}
     const pending=mode==='edit'?GUIDE_FILES_EDIT_PENDING:GUIDE_FILES_CREATE_PENDING,arr=_pickGuideStore(mode);
