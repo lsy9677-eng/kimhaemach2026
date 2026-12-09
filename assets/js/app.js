@@ -10179,25 +10179,51 @@ async function openEventPrelimDraw(tid,div){
       draft.groupSlots=makeEventGroupSlots(draft.pairs.length,draft.preferred);renderGroupSlots();
     });
     renderPairs();
-    if(usesGuideAuthentication('guide')&&!hasGuideAuthentication())eventPairButton('운영자 Google 인증',ops,async()=>{try{await authenticateGuideUpload('guide');status.textContent='운영자 인증을 완료했습니다.';}catch(e){status.textContent=e.message;}});
-    const save=eventPairButton('페어·조 확정 및 예선 생성',ops,async()=>{
-      if(busy||!eventPairManager(t))return;
-      if(eventPairOpen(t)){status.textContent='접수를 마감한 뒤 예선을 확정해 주세요.';return;}
-      if(!draft.groupSlots){status.textContent='예선 조 자동 추첨 또는 수동 배치를 먼저 선택하세요.';return;}
+    const footer=eventPairNode('div','',ops);
+    footer.style.cssText='position:sticky;bottom:-16px;padding:10px 0;background:white;border-top:1px solid #cbd5e1;z-index:1';
+    const feedback=eventPairNode('p','',footer);feedback.setAttribute('role','status');feedback.style.cssText='font-size:.9rem;margin:0 0 8px;font-weight:600';
+    const actions=eventPairNode('div','',footer);actions.style.cssText='display:flex;flex-wrap:wrap;gap:8px';
+    const say=(msg,error=false)=>{feedback.textContent=msg;feedback.style.color=error?'#9f1239':'#134e4a';};
+    const closedForDraw=!eventPairOpen(t);
+    if(!closedForDraw)say('아직 접수 중입니다. 페어·조 초안은 편성할 수 있지만, 대회관리에서 접수를 마감한 뒤에만 예선을 확정할 수 있습니다.');
+    if(usesGuideAuthentication('guide')&&!hasGuideAuthentication()){
+      eventPairButton('운영자 Google 인증',actions,async()=>{try{await authenticateGuideUpload('guide');say('운영자 인증을 완료했습니다.'+(!closedForDraw?' 접수 마감 후 예선을 확정할 수 있습니다.':''));}catch(e){say(e.message,true);}});
+    }
+    let preview='';
+    const save=eventPairButton('페어·조 확정 및 예선 생성',actions,()=>{
+      if(busy)return;
+      if(!eventPairManager(t)){say('운영자 로그인 상태를 확인해 주세요.',true);return;}
+      if(!closedForDraw){say('대회관리에서 접수를 마감한 뒤 예선을 확정해 주세요.',true);return;}
+      if(!draft.groupSlots){say('예선 조 자동 추첨 또는 수동 배치를 먼저 선택하세요.',true);return;}
       let plan;
-      try{plan=planEventPrelim({entries,...draft});}catch(e){status.textContent=e.message;return;}
-      if(!confirm(plan.teams.length+'팀 · 예선 '+plan.groups.length+'조를 확정할까요?'+(plan.waiting.length?' 대기: '+plan.waiting.map(p=>p.name).join(', '):'')))return;
-      busy=true;save.disabled=true;status.textContent='예선을 저장하고 있습니다.';
+      try{plan=planEventPrelim({entries,...draft});}catch(e){say(e.message,true);return;}
+      preview=JSON.stringify(plan);
+      say(plan.teams.length+'팀 · 예선 '+plan.groups.length+'조를 확정할까요?'+(plan.waiting.length?' 대기: '+plan.waiting.map(p=>p.name).join(', '):''));
+      save.hidden=true;approve.hidden=cancel.hidden=false;approve.focus({preventScroll:true});
+    });
+    save.className='btn btn-primary';save.disabled=!closedForDraw;
+    const approve=eventPairButton('확정하고 저장',actions,async()=>{
+      if(busy||!preview)return;
+      let plan;
       try{
-        if(!await confirmEventOrganizer()){status.textContent='운영자 Google 인증 후 편성을 확정할 수 있습니다.';return;}
+        if(!eventPairManager(t))throw Error('운영자 로그인 상태를 확인해 주세요.');
+        if(!draft.groupSlots)throw Error('조 배치를 먼저 확인해 주세요.');
+        plan=planEventPrelim({entries,...draft});
+        if(JSON.stringify(plan)!==preview)throw Error('편성이 바뀌었습니다. 다시 검토한 뒤 확정해 주세요.');
+      }catch(e){resetConfirmation();say(e.message,true);return;}
+      busy=true;approve.disabled=cancel.disabled=true;say('예선을 저장하고 있습니다.');
+      try{
+        if(!await confirmEventOrganizer()){say('운영자 Google 인증 후 편성을 확정할 수 있습니다.',true);return;}
         await commitEventPairPrelim({t,div,entries,plan,preferred:draft.preferred});
         eventPairDrafts.delete(draftKey);
         dialog.close();toast('페어와 예선 조를 확정했습니다.','success');renderBracket();
-      }catch(e){status.textContent='예선을 만들지 못했습니다. '+e.message;}
-      finally{busy=false;save.disabled=false;}
+      }catch(e){say('예선을 만들지 못했습니다. '+e.message,true);}
+      finally{busy=false;approve.disabled=cancel.disabled=false;}
     });
-    save.className='btn btn-primary';
-    save.disabled=eventPairOpen(t);
+    approve.className='btn btn-primary';
+    const cancel=eventPairButton('편성 다시 보기',actions,()=>{if(!busy){resetConfirmation();say('페어와 조 편성을 다시 확인해 주세요.');}});
+    function resetConfirmation(){preview='';save.hidden=false;approve.hidden=cancel.hidden=true;}
+    resetConfirmation();
 }
 
 const eventMainPending=new Set();
