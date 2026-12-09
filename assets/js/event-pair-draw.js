@@ -78,9 +78,14 @@ export function planEventPrelim({entries, pairs, groupSlots, preferred = 3, adva
   return {teams,groups,matches,advance,waiting:entries.filter(e=>!used.has(e.id))};
 }
 
-export function planEventMain(entries, rng = Math.random) {
-  if (entries.length < 2 || entries.some(e=>!Number.isInteger(e.ti) || e.placeholder) ||
-      new Set(entries.map(e=>e.ti)).size!==entries.length) throw new Error('예선 순위가 확정된 진출팀이 2팀 이상 필요합니다.');
+export function planEventMain(entries, rng = Math.random, {allowPlaceholders=false} = {}) {
+  const actual=entries.filter(e=>!e.placeholder);
+  const pending=entries.filter(e=>e.placeholder);
+  const seedKeys=entries.map(e=>e.gn+':'+e.rk);
+  if (entries.length < 2 || actual.some(e=>!Number.isInteger(e.ti)) ||
+      new Set(actual.map(e=>e.ti)).size!==actual.length ||
+      (pending.length>0 && (!allowPlaceholders || pending.some(e=>!e.nm || !Number.isInteger(e.gn)||e.gn<1||!Number.isInteger(e.rk)||e.rk<1) ||
+       new Set(seedKeys).size!==seedKeys.length))) throw new Error('본선 진출 자리가 중복되었거나 2자리 미만입니다.');
   const n=2**Math.ceil(Math.log2(entries.length)), half=n/2;
   const deck=entries.map(e=>({...e,drawOrder:rng()})).sort((a,b)=>a.rk-b.rk||a.drawOrder-b.drawOrder);
   const slots=deck.slice(0,half).map(({drawOrder,...t1},i)=>({id:i,t1,t2:null,bye:true}));

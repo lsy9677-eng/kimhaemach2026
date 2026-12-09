@@ -1,4 +1,4 @@
-import { EVENT_PAIR_DRAW, isEventPairDraw, eventDivisionId, isBeginnerEventDivision, buildEventEntry, eventPrelimSizes, randomEventPairs, planEventPrelim, planEventMain, formatCareerMonths, careerMonthsForPairing, makeEventGroupSlots } from './event-pair-draw.js?v=3';
+import { EVENT_PAIR_DRAW, isEventPairDraw, eventDivisionId, isBeginnerEventDivision, buildEventEntry, eventPrelimSizes, randomEventPairs, planEventPrelim, planEventMain, formatCareerMonths, careerMonthsForPairing, makeEventGroupSlots } from './event-pair-draw.js?v=4';
 import{outputPaperDimensions,planOutputCards}from'./output-paper.js';
 import{prioritizeSameClubMatches,sameClubMatch}from'./round-robin-order.js';
 import{mergeCompetitionSettings}from'./competition-settings.js';
@@ -10289,24 +10289,40 @@ async function openEventPrelimDraw(tid,div){
 
 const eventMainPending=new Set();
 async function createEventMainDraw(tid,div){
-  if(!canManageBracket())return;
-  const key=tid+'_'+div,draw=G.draws[key],teams=G.teams[key]||[],t=G.tournaments.find(t=>t.id===tid);
-  if(!draw?.eventPairDraw||eventMainPending.has(key))return;
-  const prev=G.matches[key]||[];
-  if(prev.some(m=>m.phase==='main'||m.phase==='playin')){toast('이미 본선 대진이 있습니다.','info');return;}
+  const t=G.tournaments.find(t=>t.id===tid),key=tid+'_'+div;
+  if(!eventPairManager(t)||eventMainPending.has(key))return;
+  const draw=G.draws[key],teams=G.teams[key]||[];
+  if(!draw?.eventPairDraw||!draw.groups?.length){toast('예선 페어와 조 편성을 먼저 확정해 주세요.','info');return;}
+  if(draw.mainPlan||(G.matches[key]||[]).some(m=>m.phase==='main'||m.phase==='playin')){toast('이미 본선 대진이 있습니다.','info');return;}
+  const qualifiers=getAdvT(key,draw,teams,gDS(t,div)),preview=qualifiers.some(e=>e.placeholder);
   let plan;
-  try{plan=planEventMain(getAdvT(key,draw,teams,gDS(t,div)));}
-  catch(e){toast(e.message,'error');return;}
-  if(!confirm('예선 순위로 본선 대진을 생성할까요?'))return;
-  if(!await confirmEventOrganizer()||eventMainPending.has(key))return;
+  try{plan=planEventMain(qualifiers,Math.random,{allowPlaceholders:true});}catch(e){toast(e.message,'error');return;}
+  if(!confirm(preview?'예선 순위 자리로 본선을 미리 편성할까요? 결과가 확정되면 각 자리에 팀이 자동으로 들어갑니다.':'예선 순위로 본선 대진을 생성할까요?'))return;
   eventMainPending.add(key);sl(true);
+  let saved=false;
   try{
-    const fresh=buildMainMatches(plan.matchSlots,plan.n,[]);
-    const nextDraw={...draw,mainPlan:plan,mainBracketMode:'full',mainUpdatedAt:new Date().toISOString()};
-    G.matches[key]=[...prev,...fresh];
-    await stM(key,{drawOverride:nextDraw});
-    toast('이벤트 본선 대진을 만들었습니다.','success');renderBracket();
-  }catch(e){G.matches[key]=prev;toast('본선 저장 실패: '+e.message,'error');}
+    if(!await confirmEventOrganizer())return;
+    const drawRef=doc(db,'draws',key),tourRef=doc(db,'tournaments',tid);
+    const existing=await getDocsFromServer(query(collection(db,'matches'),where('tournamentId','==',tid)));
+    if(existing.docs.some(d=>{const m=d.data();return m.division===div&&(m.phase==='main'||m.phase==='playin');}))throw Error('다른 화면에서 이미 본선을 편성했습니다.');
+    const matches=buildMainMatches(plan.matchSlots,plan.n,[]);
+    const refs=matches.map(()=>doc(collection(db,'matches')));
+    const stamp=new Date().toISOString();
+    const groupSignature=d=>JSON.stringify((d.groups||[]).map(g=>g.teams||[]))+'|'+String(d.advance||'');
+    await runTransaction(db,async tx=>{
+      const [d,tr]=await Promise.all([tx.get(drawRef),tx.get(tourRef)]);
+      const current=d.data(),tournament=tr.data();
+      if(!eventPairIs(tournament)||tournament.status==='finished'||!tournament.divisions?.includes(div)||!current?.eventPairDraw||groupSignature(current)!==groupSignature(draw))throw Error('예선 편성이 변경됐거나 대회가 종료됐습니다.');
+      if(current.mainPlan)throw Error('다른 화면에서 이미 본선을 편성했습니다.');
+      refs.forEach((ref,i)=>tx.set(ref,{...matches[i],tournamentId:tid,division:div,createdAt:stamp,updatedAt:stamp}));
+      tx.update(drawRef,{mainPlan:plan,mainBracketMode:'full',mainUpdatedAt:stamp,_u:stamp});
+      tx.update(tourRef,{pastArchive:null,pastArchiveRevision:increment(1)});
+    });
+    saved=true;pastArchiveLocalInvalidation(tid);
+    await fetchTournamentBundle(tid,{force:true,bypassPastArchive:true});
+    setMainSectionCollapsed(key,false);
+    toast(preview?'본선 자리를 미리 편성했습니다. 공개 여부는 대진표 공개 설정에서 관리하세요.':'본선 대진을 만들었습니다.','success');renderBracket();
+  }catch(e){toast(saved?'본선은 저장됐습니다. 대진표를 다시 열어 확인해 주세요.':'본선 저장 실패: '+esc(e.message),'error');}
   finally{eventMainPending.delete(key);sl(false);}
 }
 
@@ -12940,6 +12956,7 @@ function renderBracketHTMLForDiv(tid,div,isAll){
         <div style="font-size:.72rem;color:var(--text3);margin-top:4px">${isIndivKey?'참가':'등록'} 팀 (${teams.length}${isIndivKey?'조':'팀'})</div>
       </div>
       ${topActions}
+      ${eventPairManager(t)?`<button type="button" class="btn btn-outline" onclick="openBracketPublicationSettings('${esc(tid)}')">예선·본선 공개 설정</button>`:''}
     </div>
     ${isIndivKey ? `
     <div style="margin-bottom:12px">
@@ -12982,7 +12999,7 @@ function renderBracketHTMLForDiv(tid,div,isAll){
       </div>
     </div>`;
   }
-  html += renderCourtStatusBoard(key, div, visibleGroupIndexes);
+  if(!eventPairIs(t)||AD||(bracketPhasePublished(tid,'prelim')&&bracketPhasePublished(tid,'main')))html += renderCourtStatusBoard(key, div, visibleGroupIndexes);
 
   // 예선 접기 버튼: 본선 여부와 무관하게 항상 표시 (개인전/단체전 공통)
   if(showPrelimSection && isIndivKey){
@@ -13130,7 +13147,7 @@ function renderBracketHTMLForDiv(tid,div,isAll){
         ` : `
           <div style="font-size:.82rem;color:var(--text2);line-height:1.7">예선 추첨이 완료되어 본선의 <b>빈 피라미드 구조</b>만 표시합니다. 본선 추첨 전에는 어느 조 몇 위가 어느 자리에 들어갈지 표시하지 않습니다.</div>
         `}
-        ${canManageBracket()&&!mMs.length?`<div style="margin-top:12px"><button class="btn btn-primary" style="padding:8px 20px" onclick="buildMain('${tid}','${div}')">🎲 본선 추첨</button></div>`:''}
+        ${canManageBracket()&&!mMs.length?`<div style="margin-top:12px"><button class="btn btn-primary" style="padding:8px 20px" onclick="buildMain('${tid}','${div}')">${eventPairIs(t)&&!s3?'🎲 본선 미리 추첨':'🎲 본선 추첨'}</button></div>`:''}
       </div>`;
       {
         const pvCfg = cfg.format==='group_knockout' ? cfg : {...cfg, format:'group_knockout'};
@@ -15090,24 +15107,24 @@ function openDraw(tid,div){
 }
 
 // PHASE225: tournament-wide preliminary/main publication, dates in Korea.
-function bracketPhasePublishedDefault(t){const date=String(t?.date||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(date)&&date<=bracketPublicationDate();}
+function bracketPhasePublishedDefault(t){if(eventPairIs(t))return false;const date=String(t?.date||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(date)&&date<=bracketPublicationDate();}
 function bracketPublicationDate(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10);}
 function bracketPhasePublished(tid,phase){
   if(AD)return true;
   const t=(G.tournaments||[]).find(t=>t.id===tid);if(!t)return false;
   const c=t.bracketPublication?.[phase];
-  if(!c){const date=String(t.date||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(date)&&date<=bracketPublicationDate();}
+  if(!c)return bracketPhasePublishedDefault(t);
   if(c.mode==='hidden')return false;
   if(c.mode==='public')return true;
   return /^\d{4}-\d{2}-\d{2}$/.test(c.date||'')&&c.date<=bracketPublicationDate();
 }
 function bracketKeyPublished(key,phase){const t=(G.tournaments||[]).find(t=>(t.divisions||[]).some(d=>t.id+'_'+d===key));return bracketPhasePublished(t?.id,phase);}
 function bracketPublicationNotice(phase){return `<div class="card" style="text-align:center;padding:24px;color:#64748b">${phase==='prelim'?'예선':'본선'} 대진표는 아직 공개되지 않았습니다.</div>`;}
-function openBracketPublicationSettings(){
+function openBracketPublicationSettings(selectedTid){
   if(!AD)return;
   let m=ge('mBracketPublication');if(!m){m=document.createElement('div');m.id='mBracketPublication';m.className='modal-overlay';m.innerHTML='<div class="modal-box"><div class="modal-header"><h3>대진표 공개 관리</h3><button class="modal-close" onclick="cm(\'mBracketPublication\')">×</button></div><div class="modal-body"><label>대회<select id="pubTournament" class="form-select" onchange="renderBracketPublicationSettings()"></select></label><div id="pubSettings"></div></div></div>';document.body.appendChild(m);}
   ge('pubTournament').innerHTML=sortTournamentsLatest(G.tournaments).map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
-  const active=ge('brTS')?.value||ge('regTS')?.value;if((G.tournaments||[]).some(t=>t.id===active))ge('pubTournament').value=active;
+  const active=selectedTid||ge('brTS')?.value||ge('regTS')?.value;if((G.tournaments||[]).some(t=>t.id===active))ge('pubTournament').value=active;
   renderBracketPublicationSettings();om('mBracketPublication');
 }
 function renderBracketPublicationSettings(){
@@ -15117,6 +15134,7 @@ function renderBracketPublicationSettings(){
 async function saveBracketPublicationSettings(){
   if(!AD)return;const tid=ge('pubTournament')?.value;const t=(G.tournaments||[]).find(t=>t.id===tid);if(!t)return;
   const config={};for(const phase of ['prelim','main']){const mode=ge('pubMode_'+phase).value,date=ge('pubDate_'+phase).value;if(mode==='scheduled'&&!/^\d{4}-\d{2}-\d{2}$/.test(date)){toast('공개일을 선택하세요','error');return;}config[phase]={mode,date};}
+  if(eventPairIs(t)&&!await confirmEventOrganizer())return;
   try{await updateDoc(doc(db,'tournaments',tid),{bracketPublication:config});t.bracketPublication=config;toast('대진표 공개 설정 저장 완료','success');try{renderBracket();renderOutputPreview();}catch(e){} }
   catch(e){toast('공개 설정 저장 실패: '+(e?.message||e),'error');}
 }
@@ -18063,11 +18081,7 @@ function onMainBracketModeChange(){
 window.onMainBracketModeChange=onMainBracketModeChange;
 
 function openMainDraw(tid,div){
-  if(eventPairIs(G.tournaments.find(t=>t.id===tid))){
-    const key=tid+'_'+div, prelim=(G.matches[key]||[]).filter(m=>m.phase==='group');
-    if(!prelim.length||!prelim.every(m=>getMatchResultState(key,m).done)){toast('예선 결과를 모두 입력한 뒤 본선을 생성해 주세요.','info');return;}
-    void createEventMainDraw(tid,div);return;
-  }
+  if(eventPairIs(G.tournaments.find(t=>t.id===tid))){void createEventMainDraw(tid,div);return;}
   if(gDS(G.tournaments.find(t=>t.id===tid),div).format==='roundrobin'){toast('전체 풀리그는 본선 없이 리그 성적으로 최종 순위를 정합니다.','info');return;}
   if(!canManageBracket()){ toast('본선 추첨은 관리자 또는 경기진행자만 실행할 수 있습니다','error'); return; }
   const key=tid+'_'+div, t=G.tournaments.find(t=>t.id===tid),
