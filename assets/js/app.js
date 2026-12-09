@@ -1,4 +1,4 @@
-import { EVENT_PAIR_DRAW, isEventPairDraw, eventDivisionId, isBeginnerEventDivision, buildEventEntry, eventPrelimSizes, randomEventPairs, planEventPrelim, planEventMain } from './event-pair-draw.js?v=1';
+import { EVENT_PAIR_DRAW, isEventPairDraw, eventDivisionId, isBeginnerEventDivision, buildEventEntry, eventPrelimSizes, randomEventPairs, planEventPrelim, planEventMain, formatCareerMonths, careerMonthsForPairing } from './event-pair-draw.js?v=2';
 import{outputPaperDimensions,planOutputCards}from'./output-paper.js';
 import{prioritizeSameClubMatches,sameClubMatch}from'./round-robin-order.js';
 import{mergeCompetitionSettings}from'./competition-settings.js';
@@ -10007,18 +10007,22 @@ function renderEventPairRegistration(box,t){
       const form=eventPairNode('form','',body);
       const name=eventPairField(form,'이름'),club=eventPairField(form,'소속');
       club.placeholder='소속이 없으면 무소속';
-      let career;
+      let years,months;
       if(careerRequired){
-        const label=eventPairNode('label','구력 (필수, 년차)',form);
-        career=eventPairNode('input','',label);career.className='form-input';career.type='number';career.inputMode='numeric';career.min=1;career.max=80;career.step=1;career.required=true;career.placeholder='입문 첫해는 1';
-        eventPairNode('p','예: 4년차라면 4를 입력하세요.',form);
+        const row=eventPairNode('fieldset','',form);row.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:8px;border:0;padding:0';
+        eventPairNode('legend','구력 (필수)',row);
+        function numberField(label,max,value){
+          const l=eventPairNode('label',label,row),i=eventPairNode('input','',l);i.className='form-input';i.type='number';i.inputMode='numeric';i.min=0;i.max=max;i.step=1;i.required=true;i.value=value;return i;
+        }
+        years=numberField('년',79,'');months=numberField('개월',11,'0');
+        eventPairNode('p','예: 11개월은 0년 11개월로 입력하세요.',form);
       }
       const submit=eventPairNode('button','개인 참가 신청',form);submit.className='btn btn-primary';submit.type='submit';
       form.addEventListener('submit',async e=>{
         e.preventDefault();if(busy)return;
         busy=true;submit.disabled=true;status.textContent='신청을 저장하는 중입니다.';
         try{
-          const entry=buildEventEntry(name.value,club.value,{careerYear:career?.value,careerRequired});
+          const entry=buildEventEntry(name.value,club.value,{careerRequired,...(careerRequired?{careerMonths:Number(years.value)*12+Number(months.value)}:{})});
           await runTransaction(db,async tx=>{
             const tournamentSnap=await tx.get(doc(db,'tournaments',tid));
             const current=tournamentSnap.data();
@@ -10039,12 +10043,12 @@ function renderEventPairRegistration(box,t){
     const ops=eventPairNode('section','',body);
     ops.style.cssText='margin-top:18px;padding-top:12px;border-top:1px solid #cbd5e1';
     eventPairNode('h4','운영자 · 페어와 예선 편성',ops);
-    const describe=p=>p.name+' ('+p.club+(careerRequired?' · '+(p.careerYear?p.careerYear+'년차':'구력 미입력'):'')+')';
+    const describe=p=>p.name+' ('+p.club+(careerRequired?' · '+(Number.isInteger(p.careerMonths)?formatCareerMonths(p.careerMonths):p.careerYear?p.careerYear+'년차 (개월 미입력)':'구력 미입력'):'')+')';
     if(entries.length)eventPairNode('p',entries.map(describe).join(', '),ops);
     if(eventPairOpen(t)) {eventPairNode('p','대회 접수를 마감하거나 접수 기한이 지난 후 확정할 수 있습니다.',ops);return;}
     if(t.status==='finished'||entries.length<4){eventPairNode('p','예선을 만들려면 최소 4명이 신청해야 합니다. 종료된 대회는 다시 편성할 수 없습니다.',ops);return;}
     const instructions=eventPairNode('p','자동 추첨으로 초안을 만들거나 현장에서 뽑은 이름을 직접 선택하세요. 홀수일 때 남는 1명은 대기로 표시됩니다.',ops);
-    if(careerRequired)eventPairNode('p','구력 차이가 큰 참가자를 짝지어 페어의 합산 구력을 맞춥니다. 같은 구력끼리는 무작위로 섞습니다.',ops);
+    if(careerRequired)eventPairNode('p','개월 단위로 합산 구력이 비슷하도록 페어를 만듭니다. 같은 구력은 무작위로 섞고 년차만 있는 신청은 해당 년차의 중간값으로 계산합니다.',ops);
     const cfg=t.divSettings?.[div]||{},draftKey=tid+'|'+div;
     const fingerprint=JSON.stringify(entries);
     let draft=eventPairDrafts.get(draftKey);
@@ -10078,9 +10082,9 @@ function renderEventPairRegistration(box,t){
       pairGrid.replaceChildren();
       draft.pairs.forEach((pair,i)=>{
         const row=eventPairNode('fieldset','',pairGrid);row.style.cssText='display:flex;gap:6px;flex-wrap:wrap;border:1px solid #cbd5e1;margin:8px 0';
-        const total=pair.reduce((sum,id)=>sum+Number(entries.find(p=>p.id===id)?.careerYear||0),0);
-        eventPairNode('legend',(i+1)+'번 페어'+(careerRequired&&pair.every(Boolean)?' · 합산 '+total+'년차':''),row);
-        pair.forEach((id,j)=>{const s=eventPairSelect(row,rosterOptions,(i+1)+'번 페어 참가자 '+(j+1));s.value=id;s.onchange=()=>{pair[j]=s.value;const sum=pair.reduce((n,x)=>n+Number(entries.find(p=>p.id===x)?.careerYear||0),0); row.firstChild.textContent=(i+1)+'번 페어'+(careerRequired&&pair.every(Boolean)?' · 합산 '+sum+'년차':'');showWaiting();renderGroupSlots();};});
+        const total=pair.reduce((sum,id)=>sum+(careerMonthsForPairing(entries.find(p=>p.id===id))??0),0);
+        eventPairNode('legend',(i+1)+'번 페어'+(careerRequired&&pair.every(Boolean)?' · 합산 '+formatCareerMonths(total):''),row);
+        pair.forEach((id,j)=>{const s=eventPairSelect(row,rosterOptions,(i+1)+'번 페어 참가자 '+(j+1));s.value=id;s.onchange=()=>{pair[j]=s.value;const sum=pair.reduce((n,x)=>n+(careerMonthsForPairing(entries.find(p=>p.id===x))??0),0); row.firstChild.textContent=(i+1)+'번 페어'+(careerRequired&&pair.every(Boolean)?' · 합산 '+formatCareerMonths(sum):'');showWaiting();renderGroupSlots();};});
       });
       showWaiting();renderGroupSlots();
     }

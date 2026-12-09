@@ -7,15 +7,23 @@ export function eventDivisionId(div) {
 }
 const clean = text => String(text ?? '').normalize('NFC').trim().replace(/\s+/g,' ');
 export const isBeginnerEventDivision = div => /테린이|terinee/i.test(clean(div));
-export function buildEventEntry(name, club, { careerYear, careerRequired=false } = {}) {
+const validCareerMonths = v => Number.isInteger(v)&&v>=0&&v<960;
+export function careerMonthsForPairing(e){
+  if(validCareerMonths(e?.careerMonths))return e.careerMonths;
+  return Number.isInteger(e?.careerYear)&&e.careerYear>=1&&e.careerYear<=80?(e.careerYear-1)*12+6:null;
+}
+export function formatCareerMonths(n){const y=Math.floor(n/12),m=n%12;return y?y+'년'+(m?' '+m+'개월':''):m+'개월';}
+export function buildEventEntry(name, club, { careerYear, careerMonths, careerRequired=false } = {}) {
   const n = clean(name), c = clean(club);
   if (!n || !c || n.length > 30 || c.length > 40 || !/^[\p{L}\p{N} .()_-]+$/u.test(n) || !/^[\p{L}\p{N} .()&_-]+$/u.test(c))
     throw new Error('이름과 소속을 입력해 주세요. 소속이 없으면 무소속으로 적어 주세요.');
   const key = [n,c].map(v=>v.toLowerCase().replace(/\s+/g,'')).join('|');
-  const year = Number(careerYear);
+  const hasMonths=careerMonths!=null&&careerMonths!=='';
+  if(hasMonths&&!validCareerMonths(careerMonths))throw new Error('구력을 년과 개월로 입력해 주세요.');
+  const year = hasMonths ? Math.floor(careerMonths/12)+1 : Number(careerYear);
   if ((careerRequired || careerYear != null && careerYear !== '') && (!Number.isInteger(year) || year<1 || year>80))
     throw new Error('구력은 1년차 이상의 숫자로 입력해 주세요.');
-  return { id:key, name:n, club:c, ...(year ? {careerYear:year} : {}) };
+  return { id:key, name:n, club:c, ...(year ? {careerYear:year} : {}), ...(hasMonths ? {careerMonths} : {}) };
 }
 export function eventPrelimSizes(count, preferred = 3) {
   if (!Number.isInteger(count) || count < 2 || ![2,3].includes(preferred)) throw new Error('예선은 복식 2팀 이상부터 만들 수 있습니다.');
@@ -32,10 +40,10 @@ export function randomEventPairs(entries, rng = Math.random, { balanceCareer=fal
     const j=Math.floor(rng()*(i+1)); [pool[i],pool[j]]=[pool[j],pool[i]];
   }
   if (balanceCareer) {
-    if (pool.some(e=>!Number.isInteger(e.careerYear)||e.careerYear<1||e.careerYear>80)) throw new Error('구력이 누락된 참가자가 있습니다.');
+    if (pool.some(e=>careerMonthsForPairing(e)===null)) throw new Error('구력이 누락된 참가자가 있습니다.');
     // Preserve a random standby on odd headcounts and randomize equal-year players before pairing extremes.
     if (pool.length%2) pool.pop();
-    pool.sort((a,b)=>a.careerYear-b.careerYear);
+    pool.sort((a,b)=>careerMonthsForPairing(a)-careerMonthsForPairing(b));
     return Array.from({length:pool.length/2},(_,i)=>[pool[i].id,pool[pool.length-1-i].id]);
   }
   const pairs=[];
