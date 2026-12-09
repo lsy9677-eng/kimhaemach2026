@@ -18756,20 +18756,39 @@ function openEventScoreEditor(key,m){
   const {t1,t2}=getMatchTeamObjects(key,m);
   if(!t1||!t2){toast('양쪽 진출팀이 확정된 뒤 스코어를 입력할 수 있습니다.','info');return;}
   let d=ge('eventGameScoreDialog');
-  if(!d){d=eventPairNode('dialog','',document.body);d.id='eventGameScoreDialog';d.setAttribute('aria-label','경기 스코어 입력');d.style.cssText='width:min(440px,calc(100% - 24px));padding:18px;border:1px solid #cbd5e1;border-radius:16px';}
+  if(!d){d=eventPairNode('dialog','',document.body);d.id='eventGameScoreDialog';d.setAttribute('aria-label','경기 스코어 입력');d.style.cssText='position:fixed;inset:0;margin:auto;width:min(440px,calc(100vw - 24px));height:fit-content;max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:auto;padding:clamp(14px,4vw,22px);border:1px solid #cbd5e1;border-radius:16px;box-shadow:0 18px 56px #0f172a40';}
   d.replaceChildren();eventPairNode('h3','경기 스코어 입력',d);
-  eventPairNode('p','복식 경기의 게임 점수를 입력하세요. 예: 6 : 3',d);
+  eventPairNode('p','진 팀의 점수(0~5)를 입력하면 상대가 6점으로 채워집니다. 두 점수 모두 직접 수정할 수 있습니다.',d).style.cssText='margin:6px 0 16px;color:var(--text2,#475569);line-height:1.5';
   const form=eventPairNode('form','',d),row=eventPairNode('div','',form);
-  row.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:12px';
+  row.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px';
   function field(name,val){
-    const l=eventPairNode('label',name,row),i=eventPairNode('input','',l);
+    const l=eventPairNode('label','',row);
+    l.style.cssText='display:grid;grid-template-rows:1fr auto;gap:6px;min-width:0;align-items:end;text-align:center;overflow-wrap:anywhere;font-weight:700';
+    eventPairNode('span',name,l);
+    const i=eventPairNode('input','',l);i.style.cssText='width:100%;min-width:0;box-sizing:border-box;text-align:center;font-size:1.25rem;font-weight:800';
     i.className='form-input';i.type='number';i.inputMode='numeric';i.min='0';i.max='99';i.step='1';i.required=true;i.value=val??'';return i;
   }
   const previousRubber=m.rubbers?.[0];
   const s1=field(tdn(t1,key,m.t1),previousRubber?.score1),s2=field(tdn(t2,key,m.t2),previousRubber?.score2);
   const status=eventPairNode('p','',form);status.setAttribute('role','status');
-  const save=eventPairNode('button','스코어 저장',form);save.type='submit';save.className='btn btn-primary';
-  const close=eventPairButton('닫기',form,()=>{if(!save.disabled)d.close();});
+  let autoField=null;
+  function fillOpponent(input,opponent){
+    if(autoField===input)autoField=null;
+    const losingScore=/^[0-5]$/.test(input.value);
+    if(losingScore&&(!opponent.value||autoField===opponent)){
+      opponent.value='6';autoField=opponent;
+    }else if(autoField===opponent&&!losingScore){
+      opponent.value='';autoField=null;
+    }
+  }
+  s1.addEventListener('input',()=>fillOpponent(s1,s2));
+  s2.addEventListener('input',()=>fillOpponent(s2,s1));
+  const actions=eventPairNode('div','',form);
+  actions.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px';
+  const save=eventPairNode('button','스코어 저장',actions);save.type='submit';save.className='btn btn-primary';
+  const close=eventPairButton('닫기',actions,()=>{if(!save.disabled)d.close();});
+  const touch=window.matchMedia('(pointer: coarse)').matches;
+  if(touch)close.autofocus=true;
   d.oncancel=e=>{if(save.disabled)e.preventDefault();};
   form.onsubmit=async e=>{
     e.preventDefault();if(!AD||save.disabled)return;
@@ -18794,7 +18813,7 @@ function openEventScoreEditor(key,m){
       else status.textContent='스코어는 저장됐지만 본선 반영에 실패했습니다. 대진표에서 확인해 주세요.';
     }finally{save.disabled=close.disabled=false;}
   };
-  if(!d.open)d.showModal();s1.focus();
+  if(!d.open)d.showModal();if(!touch)s1.focus({preventScroll:true});
 }
 function openM3(key,mid,forceEdit=false){
   const m=(G.matches[key]||[]).find(m=>String(m.id)===String(mid));if(!m)return;
