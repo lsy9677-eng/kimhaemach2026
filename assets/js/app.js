@@ -4682,6 +4682,7 @@ function showPage(n){
   const activeTab=document.querySelector(`.nav-tab[data-page="${n}"]`);
   if(activeTab) activeTab.scrollIntoView({block:'nearest',inline:'center',behavior:'auto'});
   if(window.goPageSheet&&!(n==='output'&&!isMobileOutputCenter())) window.goPageSheet(n, ['players','ranking','bracket'].includes(n) || ['players','ranking','bracket'].includes(prev));
+  if(n!=='home')stopHomeEventIntake();
   if(n==='home')upDash();if(n==='tournament'){renderTL();renderCourtGroupManager('create');}if(n==='register'){popSel();renderRL();}
   if(n==='bracket')popSel();
   if(n==='players'&&!MATCH_ORGANIZATION.requiresAssociationRegistration){switchPlayersTab('records');}
@@ -20839,6 +20840,38 @@ function upLog(){ return; }
 
 
 var HOME_EXPERIENCE_TOURNAMENT_ID='';
+let homeEventIntake=null;
+function stopHomeEventIntake(){
+  const previous=homeEventIntake;
+  homeEventIntake=null;
+  previous?.unsub.forEach(stop=>stop());
+}
+function syncHomeEventIntake(t){
+  const divisions=t?.divisions||[];
+  const signature=JSON.stringify([t?.id,divisions]);
+  if(homeEventIntake?.signature===signature)return homeEventIntake;
+  stopHomeEventIntake();
+  if(!t)return null;
+  const state={signature,byDivision:new Map(),unsub:[]};
+  homeEventIntake=state;
+  for(const division of divisions){
+    const report=summary=>{
+      if(homeEventIntake!==state)return;
+      state.byDivision.set(division,summary);
+      if(getCurrentPageName()==='home')renderDashboard(true);
+    };
+    try{
+      state.unsub.push(onSnapshot(eventPairRef(t.id,division),{includeMetadataChanges:true},snap=>{
+        // Only aggregate figures go into the public home view; no roster fields are rendered here.
+        if(snap.metadata.fromCache&&!snap.exists())return;
+        const entries=snap.data()?.entries||[];
+        const clubs=new Set(entries.map(p=>String(p.club||'').trim()).filter(club=>club&&club!=='무소속'));
+        report({count:entries.length,clubs});
+      },()=>report({error:true})));
+    }catch{queueMicrotask(()=>report({error:true}));}
+  }
+  return state;
+}
 function getExperienceHomeTournaments(){
   const active=getHomeVisibleTournaments();
   const closed=(G.tournaments||[]).filter(t=>t.status==='closed'&&(!getTournamentDateKey(t)||getTournamentDateKey(t)>=getTodayDateKey()));
@@ -20846,10 +20879,10 @@ function getExperienceHomeTournaments(){
   return sortTournamentsLatest((G.tournaments||[]).filter(t=>['finished','done'].includes(t.status))).slice(0,1);
 }
 function getHomeDashboardTournament(){return selectHomeTournament(getExperienceHomeTournaments(),HOME_EXPERIENCE_TOURNAMENT_ID);}
-function updateExperienceTournamentMetrics(t,clubs=0,teams=0,players=0,matches=0){
+function updateExperienceTournamentMetrics(t,clubs=0,teams=0,players=0,matches=0,event=false){
   if(MATCH_ORGANIZATION.requiresAssociationRegistration)return;
   const title=ge('homeAssocCard')?.querySelector('.card-title');if(title)title.textContent='선택 대회 현황';
-  [['sClubs','참가 클럽',clubs,'register'],['sTeams','참가 팀',teams,'register'],['sMatches','참가 인원',players,'register'],['sPlayers','완료 경기',matches,'bracket']].forEach(([id,label,value,page])=>{
+  [['sClubs','참가 클럽',clubs,'register'],['sTeams',event?'확정 페어':'참가 팀',teams,event?'bracket':'register'],['sMatches',event?'개인 접수':'참가 인원',players,'register'],['sPlayers','완료 경기',matches,'bracket']].forEach(([id,label,value,page])=>{
     const element=ge(id);if(!element)return;element.textContent=String(value);
     const card=element.closest('.stat-card');const labelElement=card?.querySelector('.stat-label');if(labelElement)labelElement.textContent=label;
     if(card)card.onclick=()=>navigateExperience(page,t?.id);
@@ -20879,7 +20912,8 @@ function openSavedRegistrationReceipt(data,tid,div){
     showRegistrationReceipt(data,{onRoster:()=>{navigateExperience('register',tid);closeTeamRegistrationForm(true);},onBracket:()=>goBracket(tid,div)});
   }catch(e){console.warn('registration receipt display failed',e);toast('저장은 완료되었습니다. 등록 명단에서 내용을 확인해 주세요.','info');}
 }
-function upDash(){
+function upDash(){return renderDashboard();}
+function renderDashboard(metricsOnly=false){
   // ── 홈 현황판 4개: 2026년 협회 전체 기준 ──────────────────
   const reg2026 = (G_REGISTRY&&G_REGISTRY[2026]) || [];
   const assocClubs = new Set(reg2026.map(m=>m.club).filter(Boolean));
@@ -20904,6 +20938,8 @@ function upDash(){
   // ── 현재 대회 섹션 ──────────────────────────────────────────
   const activeHomeTours = getExperienceHomeTournaments();
   const at = selectHomeTournament(activeHomeTours,HOME_EXPERIENCE_TOURNAMENT_ID);
+  const event=eventPairIs(at);
+  const intake=syncHomeEventIntake(event && getCurrentPageName()==='home'?at:null);
   if(at){
     const currentTeams=(at.divisions||[]).flatMap(d=>G.teams[at.id+'_'+d]||[]);
     const currentClubSet=new Set();
@@ -20925,13 +20961,29 @@ function upDash(){
       });
     });
 
-    updateExperienceTournamentMetrics(at,currentClubSet.size,currentTeams.length,currentPlayerSet.size,currentMatchCount);
+    const eventStats=(at.divisions||[]).map(d=>intake?.byDivision.get(d));
+    const eventReady=event && eventStats.every(x=>x && !x.error);
+    const eventError=event && eventStats.some(x=>x?.error);
+    const eventPeople=eventReady?eventStats.reduce((sum,x)=>sum+x.count,0):'—';
+    const eventClubs=eventReady?new Set(eventStats.flatMap(x=>[...x.clubs])).size:'—';
+    const eventPairs=event?(at.divisions||[]).reduce((sum,d)=>{
+      const key=at.id+'_'+d;
+      return sum+(G.draws[key]?.eventPairDraw?(G.teams[key]||[]).length:0);
+    },0):0;
+    updateExperienceTournamentMetrics(at,event?eventClubs:currentClubSet.size,event?eventPairs:currentTeams.length,event?eventPeople:currentPlayerSet.size,currentMatchCount,event);
+    if(event&&badgeTournament?.id===at.id)ge('regBadge').textContent=eventPeople;
 
     const slbl={open:'접수중',closed:'접수마감',ongoing:'진행중',finished:'종료'};
     ge('heroTitle').textContent=at.name;
-    ge('heroStatus').textContent='📌 '+slbl[at.status];
+    if(!metricsOnly)ge('heroStatus').textContent='📌 '+slbl[at.status];
+    if(event){
+      ge('heroClubs').textContent=eventReady?'🏟 참가 '+eventClubs+'개 클럽':'🏟 참가 클럽 —';
+      const pairText=eventPairs?' · 확정 페어 '+eventPairs+'팀':'';
+      ge('heroTeams').textContent=eventReady?'👥 개인 접수 '+eventPeople+'명'+pairText:eventError?'👥 접수 현황을 불러오지 못했습니다':'👥 접수 현황 확인 중…';
+    }else{
     ge('heroClubs').innerHTML=`🏟 참가 <b>${currentClubSet.size}</b>개 클럽`;
     ge('heroTeams').innerHTML=`👥 참가 <b>${currentTeams.length}</b>팀 · 인원 <b>${currentPlayerSet.size}</b>명`;
+    }
     ge('homeDivStatus').innerHTML=at.divisions.map(d=>{
       const k=`${at.id}_${d}`;
       const tc=(G.teams[k]||[]).length;
@@ -20996,7 +21048,10 @@ function upDash(){
           <div style="font-size:.74rem;color:${color};margin-top:2px;font-weight:700">양팀 제출 완료 경기 ${bothCnt}/${allMatchMs.length}</div>
         </div>`;
       }
-      return`<div class="stat-card" style="cursor:pointer;padding:20px 18px;min-height:158px;border-width:2px" onclick="${onClickFn}"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span class="dpill ${dc(d)}" style="font-size:.9rem;padding:6px 14px">${dl(d)}</span>${isOngoing&&mt>0?'<span class="badge bg-green" style="animation:pulse 2s infinite;font-size:.78rem;padding:5px 10px">진행중</span>':hd?'<span class="badge bg-green" style="font-size:.78rem;padding:5px 10px">추첨완료</span>':'<span class="badge bg-gray" style="font-size:.78rem;padding:5px 10px">대기</span>'}</div><div class="stat-val" style="margin-top:12px;font-size:2.25rem">${tc}<span style="font-size:1.08rem;font-weight:500"> 팀</span></div><div class="stat-label" style="font-size:.9rem;margin-top:2px">${mt>0?`경기 ${md}/${mt} 완료`:'미시작'}</div>${summary}${orderHtml}${isOngoing?'<div style="margin-top:10px;font-size:.82rem;color:var(--primary);font-weight:700">👆 탭하면 대진표 실시간 보기</div>':''}</div>`;
+      const received=event?intake?.byDivision.get(d):null;
+      const count=event?(received?.count??'—'):tc;
+      const detail=mt>0?'경기 '+md+'/'+mt+' 완료':!event?'미시작':received?.error?'접수 현황을 불러오지 못했습니다':!received?'접수 현황 확인 중…':hd?'확정 페어 '+tc+'팀':eventPairOpen(at)?'개인 접수 중':'접수 마감 · 페어 편성 전';
+      return`<div class="stat-card" style="cursor:pointer;padding:20px 18px;min-height:158px;border-width:2px" onclick="${onClickFn}"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span class="dpill ${dc(d)}" style="font-size:.9rem;padding:6px 14px">${dl(d)}</span>${isOngoing&&mt>0?'<span class="badge bg-green" style="animation:pulse 2s infinite;font-size:.78rem;padding:5px 10px">진행중</span>':hd?'<span class="badge bg-green" style="font-size:.78rem;padding:5px 10px">추첨완료</span>':'<span class="badge bg-gray" style="font-size:.78rem;padding:5px 10px">대기</span>'}</div><div class="stat-val" style="margin-top:12px;font-size:2.25rem">${count}<span style="font-size:1.08rem;font-weight:500">${event?' 명':' 팀'}</span></div><div class="stat-label" style="font-size:.9rem;margin-top:2px">${detail}</div>${summary}${orderHtml}${isOngoing?'<div style="margin-top:10px;font-size:.82rem;color:var(--primary);font-weight:700">👆 탭하면 대진표 실시간 보기</div>':''}</div>`;
     }).join('');
   } else {
     updateExperienceTournamentMetrics(null);
@@ -21007,6 +21062,7 @@ function upDash(){
     ge('homeTournInfo').innerHTML='<p class="muted">현재 접수중/진행중인 대회가 없습니다</p>';
     ge('homeDivStatus').innerHTML='';
   }
+  if(metricsOnly)return;
   upLog();
   if(window.renderHomeReg) window.renderHomeReg();
   // 내 클럽 카드 갱신 (경기이사 로그인 상태면)
