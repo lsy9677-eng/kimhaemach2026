@@ -10039,7 +10039,10 @@ function renderEventPairRegistration(box,t){
     const state=snap.data()||{},entries=state.entries||[];
     status.textContent=(message?message+' ':'')+'개인 신청 '+entries.length+'명';
     body.replaceChildren();
-    if(eventPairManager(t))renderEventEntryRoster(body,entries);
+    if(eventPairManager(t)){
+      if(state.finalizedAt||t.status==='finished')eventPairNode('p','예선 확정 또는 대회 종료 후에는 대진 보호를 위해 명단을 수정·삭제할 수 없습니다.',body);
+      renderEventEntryRoster(body,entries,!state.finalizedAt&&t.status!=='finished'?showRosterEdit:null);
+    }
     if(state.finalizedAt){
       eventPairNode('p','예선 대진이 확정됐습니다. 대진표에서 경기와 본선을 운영하세요.',body);
       if(state.waiting?.length)eventPairNode('p','미편성 대기: '+state.waiting.map(p=>p.name+' ('+p.club+')').join(', '),body);
@@ -10084,20 +10087,70 @@ function renderEventPairRegistration(box,t){
     }else eventPairNode('p','개인 접수가 마감됐습니다.',body);
 
   }
+  function showRosterEdit(original,remove){
+    if(busy||!eventPairManager(t))return;
+    panel.querySelector('.event-entry-edit')?.remove();
+    const form=eventPairNode('form','',panel);form.className='event-entry-edit';
+    form.style.cssText='border:1px solid #cbd5e1;border-radius:10px;padding:12px;margin:12px 0';
+    eventPairNode('h4',remove?'참가 신청 삭제 확인':'참가 정보 수정',form);
+    const feedback=eventPairNode('p',remove?original.name+' ('+original.club+') 님을 명단에서 삭제할까요?':'',form);
+    feedback.setAttribute('role','status');
+    let name,club,years,months;
+    if(!remove){
+      name=eventPairField(form,'이름');name.value=original.name;
+      club=eventPairField(form,'소속');club.value=original.club;
+      if(careerRequired){
+        const fields=eventPairNode('div','',form);
+        fields.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
+        const num=(label,max,value)=>{const input=eventPairField(fields,label);input.type='number';input.min='0';input.max=String(max);input.step='1';input.value=String(value);return input;};
+        const value=Number.isInteger(original.careerMonths)?original.careerMonths:Math.max(0,((original.careerYear||1)-1)*12);
+        years=num('구력(년)',79,Math.floor(value/12));months=num('구력(개월)',11,value%12);
+        if(!Number.isInteger(original.careerMonths))eventPairNode('p','현재 명단에 개월 수가 없어 새로 입력할 수 있습니다.',form);
+      }
+    }
+    const submit=eventPairNode('button',remove?'삭제 확인':'수정 저장',form);
+    submit.type='submit';submit.className=remove?'btn btn-danger':'btn btn-primary';
+    const cancel=eventPairButton('취소',form,()=>{if(!busy)form.remove();});
+    form.addEventListener('submit',async e=>{
+      e.preventDefault();if(busy||!eventPairManager(t))return;
+      busy=true;submit.disabled=cancel.disabled=true;feedback.textContent='저장 중…';
+      try{
+        const next=remove?null:buildEventEntry(name.value,club.value,{careerRequired,...(careerRequired?{careerMonths:Number(years.value)*12+Number(months.value)}:{})});
+        if(next&&eventRosterSignature([next])===eventRosterSignature([original])){feedback.textContent='바뀐 내용이 없습니다.';return;}
+        const account=await authenticateGuideUpload('organizer');
+        if(usesGuideAuthentication('organizer')&&!account)throw Error('운영자 Google 로그인이 필요합니다.');
+        await runTransaction(db,async tx=>{
+          const current=(await tx.get(doc(db,'tournaments',tid))).data();
+          const state=(await tx.get(ref)).data();
+          if(!eventPairManager(current)||!current.divisions?.includes(div)||current.status==='finished'||!state||state.finalizedAt)throw Error('예선이 확정됐거나 종료된 부서는 수정할 수 없습니다.');
+          const roster=state.entries||[],idx=roster.findIndex(p=>p.id===original.id);
+          if(idx<0||eventRosterSignature([roster[idx]])!==eventRosterSignature([original]))throw Error('참가 정보가 바뀌었습니다. 명단을 다시 불러와 주세요.');
+          if(next&&roster.some((p,i)=>i!==idx&&p.id===next.id))throw Error('같은 이름과 소속으로 이미 신청한 참가자가 있습니다.');
+          const updated=roster.slice();if(next)updated.splice(idx,1,next);else updated.splice(idx,1);
+          tx.update(ref,{entries:updated});
+        });
+        eventPairDrafts.delete(tid+'|'+div);
+        form.remove();const message=remove?'참가 신청을 삭제했습니다.':'참가 정보를 수정했습니다.';
+        try{await loadEntries(message);}catch{status.textContent=message+' 명단은 새로고침해 확인해 주세요.';}
+      }catch(err){feedback.textContent='저장하지 못했습니다. '+(err.code==='permission-denied'?'운영자 권한 또는 대진 확정 여부를 확인해 주세요.':err.message);}
+      finally{busy=false;submit.disabled=cancel.disabled=false;}
+    });
+    form.scrollIntoView({block:'nearest'});(name||submit).focus({preventScroll:true});
+  }
   const refresh=eventPairButton('명단 새로고침',panel,()=>{if(!busy){delete box.dataset.eventPairKey;renderEventPairRegistration(box,t);}});
   refresh.style.marginTop='10px';
   loadEntries().catch(e=>{if(panel.isConnected)status.textContent='신청 정보를 읽지 못했습니다. '+e.message;});
 }
 
 function eventCareerText(p){return Number.isInteger(p.careerMonths)?formatCareerMonths(p.careerMonths):p.careerYear?p.careerYear+'년차 (개월 미입력)':'—';}
-function renderEventEntryRoster(parent,entries){
+function renderEventEntryRoster(parent,entries,onEdit){
   const heading=eventPairNode('h4','접수 명단 · '+entries.length+'명',parent);heading.style.margin='12px 0 6px';
   if(!entries.length){eventPairNode('p','아직 접수된 참가자가 없습니다.',parent);return;}
   const tbl=eventPairNode('table','',parent);tbl.setAttribute('aria-label','접수 명단');tbl.style.cssText='width:100%;table-layout:auto;border-collapse:collapse;margin-bottom:16px;font-size:.9rem';
   const head=eventPairNode('tr','',eventPairNode('thead','',tbl));
-  for(const label of ['번호','이름','소속','구력']){const th=eventPairNode('th',label,head);th.scope='col';th.style.cssText='text-align:left;background:#eef4f2;padding:8px 5px';}
+  for(const label of ['번호','이름','소속','구력',...(onEdit?['관리']:[])]){const th=eventPairNode('th',label,head);th.scope='col';th.style.cssText='text-align:left;background:#eef4f2;padding:8px 5px';}
   const body=eventPairNode('tbody','',tbl);
-  entries.forEach((e,i)=>{const row=eventPairNode('tr','',body);for(const v of [i+1,e.name,e.club,eventCareerText(e)]){const cell=eventPairNode('td',String(v??'—'),row);cell.style.cssText='padding:8px 5px;border-bottom:1px solid #dce6e1;overflow-wrap:anywhere';}});
+  entries.forEach((e,i)=>{const row=eventPairNode('tr','',body);for(const v of [i+1,e.name,e.club,eventCareerText(e)]){const cell=eventPairNode('td',String(v??'—'),row);cell.style.cssText='padding:8px 5px;border-bottom:1px solid #dce6e1;overflow-wrap:anywhere';}if(onEdit){const td=eventPairNode('td','',row);eventPairButton('수정',td,()=>onEdit(e,false)).setAttribute('aria-label',e.name+' 수정');eventPairButton('삭제',td,()=>onEdit(e,true)).setAttribute('aria-label',e.name+' 삭제');}});
 }
 async function openEventPrelimDraw(tid,div){
   const initial=G.tournaments.find(t=>t.id===tid);
