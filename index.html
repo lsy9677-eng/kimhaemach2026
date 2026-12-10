@@ -1896,7 +1896,7 @@ document.addEventListener('DOMContentLoaded', ()=>{setTimeout(applySimpleOrderMo
 .bv-full-export [data-bv-share] .bv-group-grid th { font-size:17px; }
 .bv-full-export [data-bv-share] .bv-group-grid th:first-child { width:40px !important; }
 .bv-full-export [data-bv-share] .bv-group-grid td { padding:5px 6px !important; }
-.bv-full-export [data-bv-share] .bv-group-grid td:nth-child(2) > div { width:min(100%,16em) !important; }
+.bv-full-export [data-bv-share] .bv-group-grid td:nth-child(2) > div { width:min(100%,340px) !important; }
 .bv-full-export [data-bv-share] .bv-main-status { font-size:21px !important; }
 .bv-full-export [data-bv-share] .bv-main-caption,
 .bv-full-export [data-bv-share] .bv-main-legend { font-size:15px !important; }
@@ -1904,8 +1904,23 @@ document.addEventListener('DOMContentLoaded', ()=>{setTimeout(applySimpleOrderMo
 .bv-full-export [data-bv-share] .pyramid-slot-provenance strong { font-size:13px !important; }
 .bv-full-export [data-bv-share] .bv-playin-card > strong { font-size:20px !important; }
 .bv-full-export [data-bv-share] .bv-playin-card > div { font-size:17px !important; }
+/* Keep the three court cards on one grid and align corresponding pair rows. */
+.bv-full-export [data-bv-share] .bv-group-grid { align-items:stretch; }
+.bv-full-export [data-bv-share] .bv-group-grid table { table-layout:fixed; }
+.bv-full-export [data-bv-share] .bv-group-grid th { height:30px; white-space:nowrap; }
+.bv-full-export [data-bv-share] .bv-group-grid th:first-child { width:38px !important; }
+.bv-full-export [data-bv-share] .bv-group-grid tbody tr { height:64px; }
+.bv-full-export [data-bv-share] .bv-group-heading { flex-wrap:nowrap !important; min-height:48px; }
+.bv-full-export [data-bv-share] .bv-group-heading > b { white-space:nowrap; }
+.bv-full-export [data-bv-share] .bv-group-grid .bv-share-player,
+.bv-full-export [data-bv-share] .bv-group-grid .bv-share-total { white-space:nowrap; overflow-wrap:normal !important; }
+.bv-full-export [data-bv-share] .bv-group-grid .bv-share-player { line-height:1.16; }
+.bv-full-export [data-bv-share] .bv-group-grid .bv-share-player b { font-size:1.12em; }
+.bv-full-export [data-bv-share] .bv-group-grid .bv-share-total { font-size:17px; line-height:1.16; }
+.bv-full-export [data-bv-share] .bv-group-grid[data-groups="3"] .bv-share-player { font-size:17px; }
+.bv-full-export [data-bv-share] .bv-group-grid[data-groups="3"] td:nth-child(2) > div { width:100% !important; padding-inline:3px; box-sizing:border-box; }
 </style>
-<script type="module" src="assets/js/app.js?v=org346-event-share-image"></script>
+<script type="module" src="assets/js/app.js?v=org347-event-share-group-rows"></script>
 
 <script>
   // 배포 안정화 모드: 기존 service worker 자동 해제 + 캐시 정리

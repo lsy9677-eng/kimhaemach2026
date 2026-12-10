@@ -14027,7 +14027,7 @@ async function loadBracketViewCareers(tid,divisions){
   return careers;
 }
 function bracketViewCareerName(name){return String(name??'').normalize('NFC').trim().replace(/\s+/g,' ');}
-function renderBracketViewPairCareers(team,byName,showCareer=true){
+function renderBracketViewPairCareers(team,byName,showCareer=true,share=false){
   if(!Array.isArray(team?.players)||team.players.length!==2)return '';
   const lines=team.players.map(name=>{
     const entry=byName.get(bracketViewCareerName(name));
@@ -14037,6 +14037,8 @@ function renderBracketViewPairCareers(team,byName,showCareer=true){
     return {name,club:entry?.club?eventClubDisplay(entry.club):'',career,months:exact?months:null};
   });
   const sum=lines.every(p=>p.months!==null)?formatCareerMonths(lines[0].months+lines[1].months):'산정 불가';
+  if(share)return lines.map(p=>'<div class="bv-share-player"><b>'+outputEsc(p.name)+'</b>'+(p.club?' <span>('+outputEsc(p.club)+')</span>':'')+(showCareer?' <span>'+outputEsc(p.career)+'</span>':'')+'</div>').join('')+
+    (showCareer?'<div class="bv-share-total" style="margin-top:3px;font-weight:800;color:#17496d">합산 구력 '+outputEsc(sum)+'</div>':'');
   return lines.map(p=>'<div style="overflow-wrap:anywhere"><b>'+outputEsc(p.name)+'</b>'+ (p.club?' <span>('+outputEsc(p.club)+')</span>':'')+(showCareer?' · '+outputEsc(p.career):'')+'</div>').join('')+
     (showCareer?'<div style="margin-top:4px;font-weight:700;color:#17496d">합산 구력 '+outputEsc(sum)+'</div>':'');
 }
@@ -14099,7 +14101,7 @@ function renderCombinedBracketSection(tid,div,careers,share=false){
   const pool=getDrawAllowedCourts(key);
   const groupHtml=groups.length?groups.map((g,gi)=>{
     const ids=Array.isArray(g.teams)?g.teams:Array.isArray(g)?g:[],courts=getGroupAssignedCourts(key,gi);
-    return `<section style="min-width:0;border:1px solid #b7c9dd;border-radius:8px;overflow:hidden"><div style="padding:8px;background:#e9eef8;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap" class="bv-group-heading"><b>${cfg.format==='roundrobin'?'전체 풀리그':`${gi+1}조`}</b><span class="bv-group-court" data-assigned="${courts.length?'yes':'no'}">코트: ${outputEsc((share?courts:courts.length?courts:pool).join(' / ')||'미배정')}</span></div><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr><th style="width:50px;padding:6px;border:1px solid #ccd5df">자리</th><th style="padding:6px;border:1px solid #ccd5df">${byName?(showCareer?'페어 / 소속 / 구력':'페어 / 소속'):'클럽 / 팀명'}</th></tr></thead><tbody>${ids.map((id,i)=>`<tr><td style="padding:9px;border:1px solid #ccd5df;text-align:center">${i+1}</td><td style="padding:9px;border:1px solid #ccd5df;text-align:center">${(byName&&renderBracketViewPairCareers(G.teams?.[key]?.[id],byName,showCareer))||outputEsc(outputTeamName(key,id))}</td></tr>`).join('')}</tbody></table></section>`;
+    return `<section style="min-width:0;border:1px solid #b7c9dd;border-radius:8px;overflow:hidden"><div style="padding:8px;background:#e9eef8;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap" class="bv-group-heading"><b>${cfg.format==='roundrobin'?'전체 풀리그':`${gi+1}조`}</b><span class="bv-group-court" data-assigned="${courts.length?'yes':'no'}">코트: ${outputEsc((share?courts:courts.length?courts:pool).join(' / ')||'미배정')}</span></div><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr><th style="width:50px;padding:6px;border:1px solid #ccd5df">자리</th><th style="padding:6px;border:1px solid #ccd5df">${byName?(showCareer?'페어 / 소속 / 구력':'페어 / 소속'):'클럽 / 팀명'}</th></tr></thead><tbody>${ids.map((id,i)=>`<tr><td style="padding:9px;border:1px solid #ccd5df;text-align:center">${i+1}</td><td style="padding:9px;border:1px solid #ccd5df;text-align:center">${(byName&&renderBracketViewPairCareers(G.teams?.[key]?.[id],byName,showCareer,share))||outputEsc(outputTeamName(key,id))}</td></tr>`).join('')}</tbody></table></section>`;
   }).join(''):published?'<p style="padding:12px;color:#64748b">예선 추첨 전 · 조편성 미확정'+(pool.length?' · 운영 코트: '+outputEsc(pool.join(' / ')):'')+'</p>':bracketPublicationNotice('prelim');
   const main=cfg.format==='roundrobin'?'<div style="padding:12px;border:1px solid #cbd5e1;border-radius:8px">전체 풀리그 · 본선 없음 · 리그 결과로 최종 순위를 결정합니다.</div>':bracketPhasePublished(tid,'main')?renderCombinedMainBracket(tid,div,t,draw,cfg,byName,share)||'<p style="padding:12px;color:#64748b">본선 추첨 전 · 본선 구조는 예선 조편성 후 표시됩니다.</p>':bracketPublicationNotice('main');
   return `<section class="bv-division-summary" data-bv-division="${outputEsc(div)}"${share?' data-bv-share="1"':''} style="background:white;padding:16px;border:1px solid #cbd5e1;border-radius:12px;margin-bottom:16px;min-width:0"><h3 style="margin:0 0 12px;color:#123b63">${outputEsc(t?.name||'대회')} · ${outputEsc(dl(div))}</h3><h4 style="margin:10px 0">📋 예선 조편성 현황</h4><div class="bv-group-grid" data-groups="${groups.length}" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">${groupHtml}</div><h4 style="margin:16px 0 10px">🏆 ${cfg.format==='roundrobin'?'풀리그 순위 결정':'본선 피라미드 대진표'}</h4><div style="min-width:0;overflow:visible">${main}</div></section>`;
@@ -14117,6 +14119,20 @@ function renderBracketView(tid, div){
   }
 
   body.innerHTML = `<div id="bvContent" style="min-width:920px">${renderCombinedBracketSection(tid,div,eventPairManager(t)?BV.careers:null)}</div>`;
+}
+
+function fitBracketSharePlayerLines(root){
+  root.querySelectorAll(".bv-share-player,.bv-share-total").forEach(line=>{
+    // Keep each complete caption together, shrinking only names/affiliations that do not fit at the default size.
+    const range=document.createRange(); range.selectNodeContents(line);
+    const width=line.clientWidth-parseFloat(getComputedStyle(line).paddingLeft)-parseFloat(getComputedStyle(line).paddingRight);
+    if(width<=0)return;
+    for(let attempt=0;attempt<4;attempt++){
+      const textWidth=range.getBoundingClientRect().width;
+      if(textWidth<=width)break;
+      line.style.fontSize=Math.max(1, Math.floor(parseFloat(getComputedStyle(line).fontSize)*width/textWidth*10)/10-0.2)+"px";
+    }
+  });
 }
 
 async function saveBracketViewImage(){
@@ -14137,6 +14153,7 @@ async function saveBracketViewImage(){
     wrap.innerHTML=divisions.map(div=>renderCombinedBracketSection(tid,div,eventPairManager(t)?careers:null,share)).join('');document.body.appendChild(wrap);
     wrap.querySelectorAll('button,.mobile-bracket-zoom-tools,[data-pyramid-op]').forEach(e=>e.remove());
     wrap.querySelectorAll('.mobile-bracket-hscroll,.output-pyramid-viewport').forEach(e=>{e.style.overflow='visible';e.style.maxHeight='none';});
+    if(share)fitBracketSharePlayerLines(wrap);
     fitOutputPyramids(wrap,true);await new Promise(resolve=>requestAnimationFrame(resolve));
     const width=Math.ceil(wrap.getBoundingClientRect().width),height=Math.ceil(Math.max(wrap.scrollHeight,wrap.getBoundingClientRect().height));
     // Bound pixel dimensions and area to keep every division on canvas, including long tournaments.
