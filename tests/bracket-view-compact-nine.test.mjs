@@ -12,7 +12,7 @@ function setup(){
     getPreviewAdvSlots:()=>entries.map(e=>({...e,ti:null,placeholder:true})),gDS:()=>({}),isMainPyramidMatch:m=>m.phase==='main',
     AD:true,OP:false,canEditMatchByClubMember:()=>false,outputEsc:String,outputTeamName:(key,i)=>'팀'+i,
     getMainEntryBracketLabel:e=>e?.nm,getMatchResultState:(key,m)=>({done:m.winner!=null,winner:m.winner,disp1:m.disp1,disp2:m.disp2}),
-    getThirdPlaceModeByKey:()=>null,outputResolveDivision:(t,d)=>d,bracketPhasePublished:()=>true,isEventPairMatch:()=>true,
+    bracketViewCareerName:String,eventClubDisplay:v=>v.replace(/클럽/g,''),getThirdPlaceModeByKey:()=>null,outputResolveDivision:(t,d)=>d,bracketPhasePublished:()=>true,isEventPairMatch:()=>true,
     outputPreDrawMainSize:()=>8,computeMainBracketSpec:()=>({}),setTimeout:()=>{}};
   vm.createContext(c);
   vm.runInContext(pick('renderCombinedMainBracket','function renderCombinedBracketSection(')+pick('buildMainMatches','// ─── 수동 수정')+pick('outputBottomUpTreeHtml','function outputMainTreeHtml(')+pick('renderActualMainPyramidForDiv',"if(document.readyState==='loading')"),c);
@@ -35,6 +35,11 @@ test('nine event teams: one play-in feeds the actual quarterfinal side, seven ot
   assert.match(operational,/>8강</);assert.doesNotMatch(operational,/>16강</);
   assert.match(operational,/openPyramidMatchAction\('t_테린이부','main_r0_/);
   assert.doesNotMatch(html,/openPyramidMatchAction/);
+  const roster=new Map(entries.map(e=>[e.nm,{club:'가상소속'+e.ti+'클럽'}]));
+  const withClub=c.renderActualMainPyramidForDiv('t','테린이부',false,roster);
+  for(const e of entries)assert.match(withClub,new RegExp('가상소속'+e.ti));
+  assert.doesNotMatch(withClub,/클럽/);
+  assert.doesNotMatch(operational,/가상소속/);
   assert.equal(JSON.stringify(ms),old);
   preliminary.winner=preliminary.t2;preliminary.disp1=5;preliminary.disp2=6;
   assert.equal(c.compactNineTeamView(key,ms,false).entrants[preliminary.slot].team,preliminary.t2);
