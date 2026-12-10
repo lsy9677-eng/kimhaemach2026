@@ -40,8 +40,11 @@ test('admin starts at all divisions, can filter, and can return to all',async()=
   assert(x.box.all().some(n=>n['aria-label']==='가상 초급 수정'));
   x.pick().value='';x.pick().handlers.change();await settle();assert(x.text().includes('가상 개나리'));
 });
-test('regular viewers see counts, not previously admin-only names',async()=>{
-  const x=await setup({AD:false});assert(x.text().includes('전체 접수 2명 · 2개 부서'));assert(!x.text().includes('가상 초급'));assert(!x.text().includes('가상 개나리'));
+test('signed-out viewers see names and clubs in all and filtered rosters, but not career or controls',async()=>{
+  const x=await setup({AD:false});assert(x.text().includes('전체 접수 2명 · 2개 부서'));assert(x.text().includes('가상 초급'));assert(x.text().includes('가상 개나리'));assert(x.text().includes('가상 팀'));
+  for(const label of ['구력','11개월','관리','수정','삭제','선수 교체'])assert(!x.text().includes(label));
+  x.pick().value='테린이부';x.pick().handlers.change();await settle();
+  assert(x.text().includes('가상 초급'));assert(!x.text().includes('가상 개나리'));assert(!x.text().includes('구력'));assert(x.text().includes('가상 팀'));
 });
 test('partial fetch failure is not shown as zero registrations',async()=>{
   const x=await setup({fail:true});assert(x.text().includes('개나리부 · 조회 실패'));assert(x.text().includes('조회된 부서 1명 · 1개 부서 조회 실패'));assert(x.text().includes('가상 초급'));

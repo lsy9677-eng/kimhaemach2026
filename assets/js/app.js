@@ -10112,6 +10112,8 @@ function renderEventPairRegistration(box,t){
         }
       }
       renderEventEntryRoster(roster,entries,editable?showRosterEdit:null,canReplace?{eligible:canReplace,open:e=>showRosterEdit(e,false,true)}:null);
+    }else{
+      renderEventEntryRoster(body,entries,null,null,false);
     }
     if(state.finalizedAt){
       eventPairNode('p','예선 대진이 확정됐습니다. 대진표에서 경기와 본선을 운영하세요.',body);
@@ -10242,7 +10244,7 @@ async function renderEventAllDivisionIntake(panel,t,divs,selectDivision){
       section.style.cssText='padding:12px;margin:10px 0;border:1px solid #d8e5e0;border-radius:10px';
       eventPairNode('h4',dl(result.div)+(result.failed?' · 조회 실패':' · '+result.entries.length+'명'),section);
       if(result.failed)eventPairNode('p','이 부서의 접수 정보를 불러오지 못했습니다.',section);
-      else if(eventPairManager(t))renderEventEntryRoster(section,result.entries,null);
+      else renderEventEntryRoster(section,result.entries,null,null,eventPairManager(t));
       eventPairButton(eventPairManager(t)?'부서 명단 관리':'부서 보기',section,()=>selectDivision(result.div)).setAttribute('aria-label',dl(result.div)+' 부서 보기');
     }
   }
@@ -10252,14 +10254,14 @@ async function renderEventAllDivisionIntake(panel,t,divs,selectDivision){
 
 function eventClubDisplay(club){return String(club??'').normalize('NFC').replace(/클럽/g,'').replace(/\s{2,}/g,' ').trim()||'무소속';}
 function eventCareerText(p){return Number.isInteger(p.careerMonths)?formatCareerMonths(p.careerMonths):p.careerYear?p.careerYear+'년차 (개월 미입력)':'—';}
-function renderEventEntryRoster(parent,entries,onEdit,replacement=null){
+function renderEventEntryRoster(parent,entries,onEdit,replacement=null,showCareer=true){
   const heading=eventPairNode('h4','접수 명단 · '+entries.length+'명',parent);heading.style.margin='12px 0 6px';
   if(!entries.length){eventPairNode('p','아직 접수된 참가자가 없습니다.',parent);return;}
   const tbl=eventPairNode('table','',parent);tbl.setAttribute('aria-label','접수 명단');tbl.style.cssText='width:100%;table-layout:auto;border-collapse:collapse;margin-bottom:16px;font-size:.9rem';
   const head=eventPairNode('tr','',eventPairNode('thead','',tbl));
-  for(const label of ['번호','이름','소속','구력',...((onEdit||replacement)?['관리']:[])]){const th=eventPairNode('th',label,head);th.scope='col';th.style.cssText='text-align:left;background:#eef4f2;padding:8px 5px';}
+  for(const label of ['번호','이름','소속',...(showCareer?['구력']:[]),...((onEdit||replacement)?['관리']:[])]){const th=eventPairNode('th',label,head);th.scope='col';th.style.cssText='text-align:left;background:#eef4f2;padding:8px 5px';}
   const body=eventPairNode('tbody','',tbl);
-  entries.forEach((e,i)=>{const row=eventPairNode('tr','',body);for(const v of [i+1,e.name,eventClubDisplay(e.club),eventCareerText(e)]){const cell=eventPairNode('td',String(v??'—'),row);cell.style.cssText='padding:8px 5px;border-bottom:1px solid #dce6e1;overflow-wrap:anywhere';}if(onEdit){const td=eventPairNode('td','',row);eventPairButton('수정',td,()=>onEdit(e,false)).setAttribute('aria-label',e.name+' 수정');eventPairButton('삭제',td,()=>onEdit(e,true)).setAttribute('aria-label',e.name+' 삭제');}else if(replacement){const td=eventPairNode('td','',row);if(replacement.eligible(e))eventPairButton('선수 교체',td,()=>replacement.open(e)).setAttribute('aria-label',e.name+' 선수 교체');}});
+  entries.forEach((e,i)=>{const row=eventPairNode('tr','',body);for(const v of [i+1,e.name,eventClubDisplay(e.club),...(showCareer?[eventCareerText(e)]:[])]){const cell=eventPairNode('td',String(v??'—'),row);cell.style.cssText='padding:8px 5px;border-bottom:1px solid #dce6e1;overflow-wrap:anywhere';}if(onEdit){const td=eventPairNode('td','',row);eventPairButton('수정',td,()=>onEdit(e,false)).setAttribute('aria-label',e.name+' 수정');eventPairButton('삭제',td,()=>onEdit(e,true)).setAttribute('aria-label',e.name+' 삭제');}else if(replacement){const td=eventPairNode('td','',row);if(replacement.eligible(e))eventPairButton('선수 교체',td,()=>replacement.open(e)).setAttribute('aria-label',e.name+' 선수 교체');}});
 }
 function planFinalizedEventPlayerReplacement({key,roster,registrations,matches,otherEntries,original,next,draw}){
   const nameKey=n=>String(n??'').normalize('NFC').toLowerCase().replace(/\s+/g,'');
@@ -15408,7 +15410,7 @@ function bracketPhasePublished(tid,phase){
   return /^\d{4}-\d{2}-\d{2}$/.test(c.date||'')&&c.date<=bracketPublicationDate();
 }
 function bracketKeyPublished(key,phase){const t=(G.tournaments||[]).find(t=>(t.divisions||[]).some(d=>t.id+'_'+d===key));return bracketPhasePublished(t?.id,phase);}
-function bracketPublicationNotice(phase){return `<div class="card" style="text-align:center;padding:24px;color:#64748b">${phase==='prelim'?'예선':'본선'} 대진표는 아직 공개되지 않았습니다.</div>`;}
+function bracketPublicationNotice(phase){return `<div class="card" style="text-align:center;padding:24px;color:#64748b">${phase==='prelim'?'예선':'본선'} 대진표는 아직 공개되지 않았습니다. 공개되면 로그인 없이 볼 수 있습니다.</div>`;}
 function openBracketPublicationSettings(selectedTid){
   if(!AD)return;
   let m=ge('mBracketPublication');if(!m){m=document.createElement('div');m.id='mBracketPublication';m.className='modal-overlay';m.innerHTML='<div class="modal-box"><div class="modal-header"><h3>대진표 공개 관리</h3><button class="modal-close" onclick="cm(\'mBracketPublication\')">×</button></div><div class="modal-body"><label>대회<select id="pubTournament" class="form-select" onchange="renderBracketPublicationSettings()"></select></label><div id="pubSettings"></div></div></div>';document.body.appendChild(m);}
