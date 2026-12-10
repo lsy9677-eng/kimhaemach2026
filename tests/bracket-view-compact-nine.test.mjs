@@ -12,10 +12,10 @@ function setup(){
     getPreviewAdvSlots:()=>entries.map(e=>({...e,ti:null,placeholder:true})),gDS:()=>({}),isMainPyramidMatch:m=>m.phase==='main',
     AD:true,OP:false,canEditMatchByClubMember:()=>false,outputEsc:String,outputTeamName:(key,i)=>'팀'+i,
     getMainEntryBracketLabel:e=>e?.nm,getMatchResultState:(key,m)=>({done:m.winner!=null,winner:m.winner,disp1:m.disp1,disp2:m.disp2}),
-    bracketViewCareerName:String,eventClubDisplay:v=>v.replace(/클럽/g,''),getThirdPlaceModeByKey:()=>null,outputResolveDivision:(t,d)=>d,bracketPhasePublished:()=>true,isEventPairMatch:()=>true,
+    bracketViewCareerName:String,eventClubDisplay:v=>v.replace(/클럽/g,''),getThirdPlaceModeByKey:()=>null,outputHeader:()=>'<h1>장유여성대회</h1>',outputResolveDivision:(t,d)=>d,bracketPhasePublished:()=>true,isEventPairMatch:()=>true,
     outputPreDrawMainSize:()=>8,computeMainBracketSpec:()=>({}),setTimeout:()=>{}};
   vm.createContext(c);
-  vm.runInContext(pick('renderCombinedMainBracket','function renderCombinedBracketSection(')+pick('buildMainMatches','// ─── 수동 수정')+pick('outputBottomUpTreeHtml','function outputMainTreeHtml(')+pick('renderActualMainPyramidForDiv',"if(document.readyState==='loading')"),c);
+  vm.runInContext(pick('renderCombinedMainBracket','function renderCombinedBracketSection(')+pick('buildMainMatches','// ─── 수동 수정')+pick('outputEventMainPrint','function outputMainTableHtml(')+pick('outputBottomUpTreeHtml','function outputMainTreeHtml(')+pick('renderActualMainPyramidForDiv',"if(document.readyState==='loading')"),c);
   return {c,entries,t:c.G.tournaments[0],draw:{groups:[{teams:[0,1,2]}]}};
 }
 test('nine event teams: one play-in feeds the actual quarterfinal side, seven other slots are direct',()=>{
@@ -54,4 +54,27 @@ test('before the draw only neutral names show; Gaenari shows actual fixed bye sl
   const gaenari=c.renderCombinedMainBracket('t','개나리부',t,draw,{});
   assert.match(gaenari,/>16강</);assert.equal((gaenari.match(/부<br>전<br>승/g)||[]).length,7);assert.doesNotMatch(gaenari,/진출전/);
   assert.equal(c.renderEventMainPyramid('t','테린이부',{type:'team'},draw,{}),'');
+});
+
+test('output center shares the compact event tree, blanks unknown names, and hides handwritten scores',()=>{
+ const {c,entries,draw}=setup(),key='t_테린이부';
+ c.G.draws[key]=draw;
+ const preview=c.outputEventMainPrint('t','테린이부',c.G.tournaments[0],true);
+ assert.match(preview,/>8강</);assert.match(preview,/>진출전<\/strong>/);assert.doesNotMatch(preview,/미정|16강/);
+ const plan=planEventMain(entries,()=>0.5);
+ c.G.matches[key]=c.buildMainMatches(plan.matchSlots,plan.n);
+ const play=c.G.matches[key].find(m=>m.round===0&&!m.bye);
+ play.winner=play.t1;play.disp1=6;play.disp2=2;
+ assert.match(c.outputEventMainPrint('t','테린이부',c.G.tournaments[0],false),/진출전 · 6 : 2/);
+ assert.doesNotMatch(c.outputEventMainPrint('t','테린이부',c.G.tournaments[0],true),/진출전 · 6 : 2|미정/);
+});
+test('Gaenari output marks exactly two byes, leaves unfilled slots empty, and has no play-in',()=>{
+ const {c,entries,draw}=setup(),key='t_개나리부';
+ c.G.draws[key]=draw;c.getPreviewAdvSlots=()=>entries.slice(0,6).map(e=>({...e,ti:null,placeholder:true}));
+ const t=c.G.tournaments[0],preview=c.outputEventMainPrint('t','개나리부',t,true);
+ assert.match(preview,/>8강</);assert.equal((preview.match(/>부전승</g)||[]).length,2);
+ assert.doesNotMatch(preview,/미정|>진출전</);
+ const plan=planEventMain(entries.slice(0,6),()=>0.5);c.G.matches[key]=c.buildMainMatches(plan.matchSlots,plan.n);
+ const actual=c.outputEventMainPrint('t','개나리부',t,true);
+ assert.equal((actual.match(/>부전승</g)||[]).length,2);assert.doesNotMatch(actual,/미정|>진출전</);
 });

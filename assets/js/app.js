@@ -14049,7 +14049,7 @@ function renderBracketViewPairCareers(team,byName,showCareer=true,share=false){
     (showCareer?'<div style="margin-top:4px;font-weight:700;color:#17496d">합산 구력 '+outputEsc(sum)+'</div>':'');
 }
 // Public structural illustration only. Never use saved matches, actual seed positions, or team names.
-function renderEventUnpublishedMainOutline(tid,div,withTitle=true){
+function renderEventUnpublishedMainOutline(tid,div,withTitle=true,print=false){
   const t=G.tournaments.find(x=>x.id===tid);
   if(!eventPairIs(t)||bracketPhasePublished(tid,'main'))return '';
   const cfg=gDS(t,div);
@@ -14061,6 +14061,7 @@ function renderEventUnpublishedMainOutline(tid,div,withTitle=true){
   const n=nine?8:2**Math.ceil(Math.log2(count)),byes=nine?0:n-count;
   const width=Math.max(560,n*23+50),left=50,step=(width-left-8)/n,base=32+32*Math.log2(n);
   const x=i=>left+(i+.5)*step, playSlot=5;
+  const structuralByes=print&&byes&&n<=128?new Set(planEventMain(getPreviewAdvSlots(draw,cfg),()=>0.5,{allowPlaceholders:true}).matchSlots.flatMap((m,i)=>m.bye?[2*i+1]:[])):new Set();
   let lines='',slots='',labels='';
   for(let level=0;level<Math.log2(n);level++){
     const group=2**(level+1),y=base-32*level;
@@ -14072,8 +14073,9 @@ function renderEventUnpublishedMainOutline(tid,div,withTitle=true){
     labels+=`<text x="5" y="${y-27}" font-weight="750">${r===2?'결승':r+'강'}</text>`;
   }
   for(let i=0;i<n;i++){
-    const fromPlay=nine&&i===playSlot,w=Math.max(12,step-7);
-    slots+=`<rect x="${x(i)-w/2}" y="${base+1}" width="${w}" height="30" rx="5" fill="${fromPlay?'#fff3d3':'#eaf3ff'}" stroke="${fromPlay?'#c68c21':'#96afca'}"/>`;
+    const fromPlay=nine&&i===playSlot,w=Math.max(12,step-7),bye=structuralByes.has(i);
+    if(bye)labels+=`<text x="${x(i)}" y="${base+20}" text-anchor="middle" fill="#825b00" font-weight="850">부전승</text>`;
+    slots+=`<rect x="${x(i)-w/2}" y="${base+1}" width="${w}" height="30" rx="5" fill="${fromPlay||bye?'#fff3d3':'#eaf3ff'}" stroke="${fromPlay||bye?'#c68c21':'#96afca'}"/>`;
   }
   if(nine){
     const xx=x(playSlot);
@@ -14096,7 +14098,7 @@ function renderEventUnpublishedMainOutline(tid,div,withTitle=true){
 function renderCombinedMainBracket(tid,div,t,draw,cfg,roster,share=false){
   return renderActualMainPyramidForDiv(tid,div,false,roster,share);
 }
-function renderEventMainPyramid(tid,div,t,draw,cfg,interactive=false,roster=null,share=false){
+function renderEventMainPyramid(tid,div,t,draw,cfg,interactive=false,roster=null,share=false,print=false,blank=false){
   if(!eventPairIs(t))return '';
   const key=tid+'_'+div, records=G.matches?.[key]||[];
   const main=records.filter(isMainPyramidMatch);
@@ -14111,12 +14113,12 @@ function renderEventMainPyramid(tid,div,t,draw,cfg,interactive=false,roster=null
   }
   if(gaenari&&preview){
     const byes=new Set(preview.matchSlots.flatMap((m,i)=>m.bye?[2*i+1]:[]));
-    return outputPreDrawPyramidSkeleton(tid,div,{n:preview.n,byes},share);
+    return outputPreDrawPyramidSkeleton(tid,div,{n:preview.n,byes},share,print);
   }
   if(!gaenari&&!records.some(m=>m.phase==='playin')){
     const matches=preview?buildMainMatches(preview.matchSlots,preview.n).map(m=>({...m,source1Label:'',source2Label:''})):main;
     const view=compactNineTeamView(key,matches,!!preview);
-    if(view)return '<div data-bv-compact-main="1">'+outputBottomUpTreeHtml(tid,div,false,interactive&&!preview,view,roster,share)+'</div>';
+    if(view)return '<div data-bv-compact-main="1">'+outputBottomUpTreeHtml(tid,div,blank,interactive&&!preview,view,roster,share,print)+'</div>';
   }
   return '';
 }
@@ -30172,7 +30174,8 @@ function outputGeneratedPrelimSheet(tid,div){
   let sizes=saved?.teamCount===count&&Array.isArray(saved.groupSizes)?saved.groupSizes.slice():[];
   if(!sizes.length&&count){if(cfg.format==='roundrobin')sizes=[count];else{const groups=Math.ceil(count/Math.max(2,cfg.grpSize||4));sizes=Array.from({length:groups},(_,i)=>Math.floor(count/groups)+(i<count%groups?1:0));}}
   const body=sizes.map((size,gi)=>{
-    const pairs=[];for(let a=0;a<size;a++)for(let b=a+1;b<size;b++)pairs.push(`<tr><td>${pairs.length+1}</td><td class="oc-team-write"></td><td>:</td><td class="oc-team-write"></td><td></td></tr>`);
+    const pairs=[];if(size===3&&cfg.format!=='roundrobin')pairs.push(outputThreeTeamHandwrittenRows(['','','']));
+    else for(let a=0;a<size;a++)for(let b=a+1;b<size;b++)pairs.push(`<tr><td>${pairs.length+1}</td><td class="oc-team-write"></td><td>:</td><td class="oc-team-write"></td><td></td></tr>`);
     return `<section class="oc-group"><div class="oc-group-title"><b>${gi+1}조 · 추첨 전</b></div><div class="oc-teamline">추첨 전 · 팀 이름은 아래 빈칸에 직접 적어 주세요.</div><table><thead><tr><th>No</th><th>팀1</th><th>결과</th><th>팀2</th><th>기록</th></tr></thead><tbody>${pairs.join('')}</tbody></table></section>`;
   }).join('');
   return outputHeader(t,div,'예선 수기용 · 추첨 전 / 팀 배치 미확정')+(body||'<div class="oc-empty">추첨 전 · 조편성 설정이 없습니다.</div>');
@@ -30219,6 +30222,11 @@ function outputHistoricalRegistrationFallback(tid,div,label,blank=false){
   </div><section class="oc-round"><div class="oc-round-title">저장된 참가팀 / 결과</div>
   <table><thead><tr><th>No</th><th>팀</th><th>${blank?'수기 결과':'저장 결과'}</th><th>기록</th></tr></thead><tbody>${rows}</tbody></table></section>`;
 }
+function outputThreeTeamHandwrittenRows(names){
+  const third=names[2];
+  return [[names[0],names[1]],['1경기 승자',third],['1경기 패자',third]].map(([a,b],i)=>
+    '<tr><td>'+(i+1)+'</td><td class="oc-team-write">'+outputEsc(a)+'</td><td class="oc-score">　 : 　</td><td class="oc-team-write">'+outputEsc(b)+'</td><td class="oc-write"></td></tr>').join('');
+}
 function outputPrelimHtml(tid,div,blank=false){
   div=outputResolveDivision(tid,div);
   if(!bracketPhasePublished(tid,'prelim'))return bracketPublicationNotice('prelim');
@@ -30235,9 +30243,11 @@ function outputPrelimHtml(tid,div,blank=false){
     const ids=Array.isArray(g?.teams)?g.teams:(Array.isArray(g)?g:[]);
     const names=ids.map(i=>outputTeamName(key,i));
     const groupMatches=ms.filter(m=>Number(m.group)===gi);
-    const gm=isRoundRobinKey(key)?sortGroupMatchesForDisplay(key,gi,groupMatches):groupMatches.sort((a,b)=>Number(a.slot||0)-Number(b.slot||0));
+    const gm=isRoundRobinKey(key)||eventPairIs(t)?sortGroupMatchesForDisplay(key,gi,groupMatches):groupMatches.sort((a,b)=>Number(a.slot||0)-Number(b.slot||0));
     let rows='';
-    if(gm.length){
+    if(blank&&ids.length===3&&!isRoundRobinKey(key)){
+      rows=outputThreeTeamHandwrittenRows(names);
+    }else if(gm.length){
       rows=gm.map((m,mi)=>`<tr><td>${mi+1}</td><td>${outputEsc(outputTeamName(key,m.t1))}</td><td class="oc-score">${outputEsc(outputScoreText(key,m,blank))}</td><td>${outputEsc(outputTeamName(key,m.t2))}</td><td class="oc-write">${blank?'':' '}</td></tr>`).join('');
     }else{
       let n=0;
@@ -30250,8 +30260,26 @@ function outputPrelimHtml(tid,div,blank=false){
   }).join('');
   return outputHeader(t,div,blank?'예선 대진표 · 현장 수기용':'예선 대진표 · 현재상황')+`<div class="oc-groups">${cards}</div>`;
 }
+function outputEventMainPrint(tid,div,t,blank){
+  if(!eventPairIs(t))return null;
+  const heading=outputHeader(t,div,blank?'본선 대진표 · 현장 수기용':'본선 대진표 · 현재상황');
+  if(!bracketPhasePublished(tid,'main'))return heading+(renderEventUnpublishedMainOutline(tid,div,false,true)||bracketPublicationNotice('main'));
+  const key=tid+'_'+div, draw=G.draws?.[key]||{},cfg=gDS(t,div);
+  const matches=(G.matches?.[key]||[]),main=matches.filter(isMainPyramidMatch);
+  const tree=renderEventMainPyramid(tid,div,t,draw,cfg,false,null,true,true,blank)||
+    (main.length?outputBottomUpTreeHtml(tid,div,blank,false,null,null,true,true):outputPreDrawPyramidSkeleton(tid,div,null,true,true));
+  const qualifying=matches.filter(m=>['playin','play-in'].includes(m.phase)||['playin','play-in'].includes(m.stage));
+  const team=(m,i)=>outputEsc(outputPrintTeamName(outputTeamName(key,m['t'+i])));
+  const play=qualifying.length?'<section class="oc-round"><div class="oc-round-title">진출전</div><table><thead><tr><th>No</th><th>팀1</th><th>결과</th><th>팀2</th></tr></thead><tbody>'+qualifying.map((m,i)=>'<tr><td>'+(i+1)+'</td><td>'+team(m,1)+'</td><td class="oc-score">'+outputEsc(outputScoreText(key,m,blank))+'</td><td>'+team(m,2)+'</td></tr>').join('')+'</tbody></table></section>':'';
+  return heading+play+'<div class="output-pyramid-viewport" style="max-width:100%;overflow-x:auto">'+tree+'</div>';
+}
+function outputPrintTeamName(name){
+  return /^(?:팀\s*)?미정$|^빈슬롯$/.test(String(name||'').trim())?'':String(name||'');
+}
 function outputMainTableHtml(tid,div,blank=false){
   div=outputResolveDivision(tid,div);
+  const eventPrint=outputEventMainPrint(tid,div,G.tournaments.find(t=>t.id===tid),blank);
+  if(eventPrint!==null)return eventPrint;
   if(!bracketPhasePublished(tid,'main'))return bracketPublicationNotice('main');
   const key=tid+'_'+div,t=(G.tournaments||[]).find(x=>x.id===tid);
   const allMs=G.matches?.[key]||[];
@@ -30280,7 +30308,7 @@ function openPyramidMatchAction(key,id,round,slot){
   else openSimpleMatchDetail(key,m.id||m._id);
 }
 window.openPyramidMatchAction=openPyramidMatchAction;
-function outputBottomUpTreeHtml(tid,div,blank=false,interactive=false,view=null,roster=null,share=false){
+function outputBottomUpTreeHtml(tid,div,blank=false,interactive=false,view=null,roster=null,share=false,print=false){
   div=outputResolveDivision(tid,div);
   if(!bracketPhasePublished(tid,'main'))return bracketPublicationNotice('main');
   const key=tid+'_'+div, all=view?.main??(G.matches?.[key]||[]).filter(isMainPyramidMatch);
@@ -30311,13 +30339,13 @@ function outputBottomUpTreeHtml(tid,div,blank=false,interactive=false,view=null,
   });
   if(!entrants.length)return '';
   // PHASE245: handwritten main sheets retain geometry only, never live entrants or qualifier labels.
-  if(blank)entrants.forEach(e=>{e.name='';e.team=null;e.sourceLabel='';e.byeSlot=false;e.byeWinner=false;});
+  if(blank&&!print)entrants.forEach(e=>{e.name='';e.team=null;e.sourceLabel='';e.byeSlot=false;e.byeWinner=false;});
   let n=1;while(n<entrants.length)n*=2;while(entrants.length<n)entrants.push({name:'',team:null});
 
   // A4 가로 폭 최적화: 8/16/32팀 모두 한 장 폭에 맞도록 슬롯 폭을 제한
   const compact=share&&n<=8,levels=Math.log2(n),width=compact?868:Math.max(900,Math.min(1500,n*46)),stepY=compact?38:57,baseY=compact?levels*stepY+24:352;
-  const pairSlots=!blank&&isEventPairMatch(key);
-  const pairNames=e=>String(e.name||'빈슬롯').split(/\s*\/\s*/).filter(Boolean);
+  const pairSlots=(!blank||print)&&isEventPairMatch(key);
+  const pairNames=e=>(print?outputPrintTeamName(e.name):String(e.name||'빈슬롯')).split(/\s*\/\s*/).filter(Boolean);
   const pairClub=(name,e)=>{if(e?.team==null||!roster)return '';const club=roster.get(bracketViewCareerName(name))?.club;return club?eventClubDisplay(club):'';};
   const pairClubHtml=(name,e)=>{const club=pairClub(name,e);return club?'<small style="display:block;font-size:.78em;font-weight:650;color:#475569;overflow-wrap:anywhere">'+outputEsc(club)+'</small>':'';};
   const pairWidth=Math.max(14,Math.min(compact?120:98,Math.floor(width/n)-6)),pairFont=compact&&n<=8?18:pairWidth<38?10:pairWidth<58?12:14;
@@ -30393,7 +30421,7 @@ function outputBottomUpTreeHtml(tid,div,blank=false,interactive=false,view=null,
     const bg=e.byeSlot?'#fff8dc':(i%2?'#f8fbff':'#edf5ff');
     const border=e.byeSlot?'#e0a400':'#9fb4cf';
     const color=e.byeSlot?'#9a6700':'#10213d';
-    const src=String(e.sourceLabel||'').trim();
+    const src=print?outputPrintTeamName(e.sourceLabel):String(e.sourceLabel||'').trim();
     // PHASE240: readable group/rank badges, distinct first/second colors.
     const rankParts=src.match(/^(.*?)\s*([12])위$/);
     const rankOne=rankParts?.[2]==='1';
@@ -30460,10 +30488,10 @@ function outputBottomUpTreeHtml(tid,div,blank=false,interactive=false,view=null,
     const p=view.play, target=x(p.index), cardW=compact?352:286, cardTop=baseY+slotHeight+(compact?19:36);
     const middle=Math.max(cardW/2+6,Math.min(width-cardW/2-6,target));
     paths+=`<path d="M ${target} ${baseY+slotHeight+3} V ${cardTop-13} H ${middle} V ${cardTop}" fill="none" stroke="${p.winner!=null?BLUE:'#94723c'}" stroke-width="2"/>`;
-    const team=p.sides.map(e=>`<div style="overflow-wrap:anywhere;font-weight:850">${!view.preview&&e.team!=null&&roster?pairNames(e).map(n=>`<div>${outputEsc(n)}${pairClubHtml(n,e)}</div>`).join(''):outputEsc(view.preview?'팀 미정':e.team==null?e.sourceLabel||'팀 미정':e.name)}</div>`).join('<span style="color:#64748b">vs</span>');
+    const team=p.sides.map(e=>`<div style="overflow-wrap:anywhere;font-weight:850">${!view.preview&&e.team!=null&&roster?pairNames(e).map(n=>`<div>${outputEsc(n)}${pairClubHtml(n,e)}</div>`).join(''):outputEsc(print?outputPrintTeamName(e.team==null?'':e.name):view.preview?'팀 미정':e.team==null?e.sourceLabel||'팀 미정':e.name)}</div>`).join('<span style="color:#64748b">vs</span>');
     const m=p.match, mid=String(m.id||m._id||'');
     const control=interactive&&mid&&m.t1!=null&&m.t2!=null?`<button type="button" data-pyramid-op="1" class="btn btn-outline" style="margin-top:5px;padding:3px 10px;font-size:.72rem" onclick="event.stopPropagation();openPyramidMatchAction('${outputEsc(key)}','${outputEsc(mid)}',${Number(m.round)},${Number(m.slot)})">${p.winner!=null?'결과 확인':'경기 결과'}</button>`:'';
-    playCard=`<div class="bv-playin-card" style="position:absolute;left:${middle}px;top:${cardTop}px;transform:translateX(-50%);width:${cardW}px;box-sizing:border-box;padding:7px 8px;background:#fff7e6;border:1px solid #c69649;border-radius:8px;text-align:center;color:#302517"><strong style="display:block;margin-bottom:4px;font-size:13px">진출전${p.score?' · '+outputEsc(p.score):''}</strong><div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center;font-size:12px">${team}</div>${control}</div>`;
+    playCard=`<div class="bv-playin-card" style="position:absolute;left:${middle}px;top:${cardTop}px;transform:translateX(-50%);width:${cardW}px;box-sizing:border-box;padding:7px 8px;background:#fff7e6;border:1px solid #c69649;border-radius:8px;text-align:center;color:#302517"><strong style="display:block;margin-bottom:4px;font-size:13px">진출전${!blank&&p.score?' · '+outputEsc(p.score):''}</strong><div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center;font-size:12px">${team}</div>${control}</div>`;
   }
   const scope=view?'<div class="bv-main-status" style="text-align:center;font-size:13px;font-weight:850;margin:6px 0">9팀 본선 · 8강 직행 7팀 + 진출전 승자 1팀'+(view.preview?' · 추첨 전':'')+'</div>':'';
 
@@ -30474,7 +30502,7 @@ function outputBottomUpTreeHtml(tid,div,blank=false,interactive=false,view=null,
     <div class="bv-main-legend" style="font-size:8px;text-align:center;color:#64748b;margin-top:3px">${legend}</div>
   </div>`;
 }
-function outputPreDrawPyramidSkeleton(tid,div,view=null,share=false){
+function outputPreDrawPyramidSkeleton(tid,div,view=null,share=false,print=false){
   div=outputResolveDivision(tid,div);
   if(!share)setTimeout(()=>{ try{ initMobileBracketHorizontalScroll(document); }catch(e){} },0);
   const n=view?.n??outputPreDrawMainSize(tid,div),compact=share&&n<=8,width=compact?868:Math.max(900,Math.min(1500,n*46));
@@ -30498,7 +30526,7 @@ function outputPreDrawPyramidSkeleton(tid,div,view=null,share=false){
   const boxes=Array.from({length:n},(_,i)=>{
     const bye=view?.byes.has(i)??false,xx=x(i),bw=Math.max(27,Math.min(compact?92:42,width/n-(compact?7:3)));
     return `<div style="position:absolute;left:${xx}px;top:${baseY+4}px;transform:translateX(-50%);width:${bw}px;height:${boxH}px;border:1px solid ${bye?'#e0a400':'#b8c6d8'};background:${bye?'#fff8dc':'#f8fbff'};border-radius:5px;display:flex;align-items:center;justify-content:center;text-align:center;padding:3px 1px">
-      <div style="font-size:${compact?(n<=8?18:13):n>=32?7:9}px;font-weight:850;color:${bye?'#845800':compact?'#475569':'#94a3b8'}">${bye?(compact?'부전승':'부<br>전<br>승'):(compact?'미정':'　')}</div></div>`;
+      <div style="font-size:${compact?(n<=8?18:13):n>=32?7:9}px;font-weight:850;color:${bye?'#845800':compact?'#475569':'#94a3b8'}">${bye?(compact?'부전승':'부<br>전<br>승'):(compact&&!print?'미정':'　')}</div></div>`;
   }).join('');
   const resultCell=(title,accent)=>`<div style="border:1px solid #d6deea;border-top:3px solid ${accent};border-radius:8px;background:#fff;min-height:43px;padding:6px 10px;text-align:center"><div style="font-size:7.5px;font-weight:900;color:#64748b">${title}</div><div style="height:15px"></div></div>`;
   const resultBar=`<div style="display:grid;grid-template-columns:1.05fr 1fr 1.35fr;gap:8px;max-width:680px;margin:0 auto 10px">${resultCell('🏆 우승','#d59b00')}${resultCell('🥈 준우승','#7890ad')}${resultCell('🥉 3위','#b87333')}</div>`;
@@ -30511,6 +30539,8 @@ function outputPreDrawPyramidSkeleton(tid,div,view=null,share=false){
 }
 function outputMainTreeHtml(tid,div,blank=false){
   div=outputResolveDivision(tid,div);
+  const eventPrint=outputEventMainPrint(tid,div,G.tournaments.find(t=>t.id===tid),blank);
+  if(eventPrint!==null)return eventPrint;
   if(!bracketPhasePublished(tid,'main'))return bracketPublicationNotice('main');
   const key=tid+'_'+div,t=(G.tournaments||[]).find(x=>x.id===tid);
   const allMs=G.matches?.[key]||[];
