@@ -11991,7 +11991,8 @@ function renderMatchProgressSummary(key){
     if(!st.done || m.bye) return '';
     const n1=matchName(m.t1,m), n2=matchName(m.t2,m);
     const s1=Number((st.disp1??st.sc1)||0), s2=Number((st.disp2??st.sc2)||0);
-    const leftWin=s1>s2,rightWin=s2>s1;
+    const noScore=isEventPairMatch(key)&&st.winnerOnly;
+    const leftWin=noScore?st.winner===m.t1:s1>s2,rightWin=noScore?st.winner===m.t2:s2>s1;
     const roundLabel=m.phase==='main'?mainMatchRoundLabel(m):'예선';
     const roundTheme=getRoundVisualTheme(roundLabel,m.phase||'');
     const mid=m.id||m._id||'';
@@ -12008,7 +12009,7 @@ function renderMatchProgressSummary(key){
       <div class="main-status-row" style="padding:7px 9px;display:flex;align-items:center;gap:7px;flex-wrap:wrap">
         <span class="ms-round-chip" style="background:${roundTheme.chipBg};color:${roundTheme.chipFg};border:1px solid ${roundTheme.bd}">${m.phase==='main'?'🏆':'🎾'} ${roundLabel}</span>
         <span style="font-size:.88rem;font-weight:${leftWin?900:600}">${leftWin?'🏆 ':''}${n1}</span>
-        <b style="font-size:.95rem;color:#1d4ed8">${st.disp1??st.sc1}:${st.disp2??st.sc2}</b>
+        <b style="font-size:.95rem;color:#1d4ed8">${noScore?'점수 미입력':`${st.disp1??st.sc1}:${st.disp2??st.sc2}`}</b>
         <span style="font-size:.88rem;font-weight:${rightWin?900:600}">${n2}${rightWin?' 🏆':''}</span>
         <div style="display:flex;gap:5px;margin-left:auto">
           <button class="btn btn-outline" style="padding:4px 8px;font-size:.7rem" onclick="event.stopPropagation();openSimpleMatchDetail('${key}','${mid}')">상세보기</button>
@@ -12029,7 +12030,7 @@ function renderMatchProgressSummary(key){
       const th=getRoundVisualTheme(roundLabel,m.phase||'');
       const canEdit=AD||OP||canEditMatchByClubMember(key,m);
       const status=st.started?`진행중 ${st.disp1??st.sc1}:${st.disp2??st.sc2}`:'대기';
-      const opText=isEventPairMatch(key)?'스코어 입력':useOrder?'📝 오더·결과':'⚡ 결과입력';
+      const opText=isEventPairMatch(key)?'결과 입력':useOrder?'📝 오더·결과':'⚡ 결과입력';
       return `<div class="main-status-row" data-nav-match-key="${esc(key)}" data-nav-match-id="${esc(mid)}" style="padding:8px 9px;border-radius:10px;background:${th.softBg};border:1.5px solid ${th.bd};display:flex;align-items:center;gap:7px;flex-wrap:wrap">
         <span class="ms-round-chip" style="background:${th.chipBg};color:${th.chipFg};border:1px solid ${th.bd}">${m.phase==='main'?'🏆':'🎾'} ${roundLabel}</span>
         <span style="font-size:.72rem;font-weight:800;color:${st.started?'#b45309':'#64748b'}">${status}</span>
@@ -12053,7 +12054,7 @@ function renderMatchProgressSummary(key){
           <span style="min-width:22px;font-weight:900;color:${i===0?'#1d4ed8':i===1?'#c2410c':'#475569'}">${s.tiePending?'대기':(s.rank||'-')}</span>
           <span style="flex:1;font-size:.78rem;font-weight:800;color:var(--text)">${s.nm}${s.tieBasis?`<small style="display:block;font-size:.62rem;font-weight:500;color:${s.tiePending?'#c2410c':'#64748b'}">${esc(s.tieBasis)} · 게임득실 ${s.gameScoresReady?(s.gameDiff>0?'+':'')+s.gameDiff:'미입력'}</small>`:''}</span>
           <span style="font-size:.72rem;color:var(--text2)">${s.w}승 ${s.l}패</span>
-          <span style="font-size:.72rem;color:${s.diff>0?'#1565c0':s.diff<0?'#c62828':'var(--text2)'}">득실 ${s.diff>0?'+':''}${s.diff}</span>
+          <span style="font-size:.72rem;color:${s.diff>0?'#1565c0':s.diff<0?'#c62828':'var(--text2)'}">득실 ${isEventPairMatch(key)&&!s.gameScoresReady?'미입력':(s.diff>0?'+':'')+s.diff}</span>
         </div>`).join('')}
       </div>
     </div>`;
@@ -13510,7 +13511,7 @@ function openSimpleMatchDetail(key,mid){
   ge('mSimpleMatchDetailBody').innerHTML=`<div style="padding:13px">
     <div style="display:grid;grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr);align-items:center;gap:8px;padding:8px 5px 13px">
       <div style="text-align:center;font-size:.95rem;font-weight:900">${m.winner===m.t1?'🏆 ':''}${dn1}</div>
-      <div style="text-align:center;font-size:1.35rem;font-weight:950;color:#0f2b55">${st.done?`${st.disp1??st.sc1}:${st.disp2??st.sc2}`:'vs'}</div>
+      <div style="text-align:center;font-size:1.35rem;font-weight:950;color:#0f2b55">${scoreOnly&&st.winnerOnly?'<span style="font-size:.75rem">점수 미입력</span>':st.done?`${st.disp1??st.sc1}:${st.disp2??st.sc2}`:'vs'}</div>
       <div style="text-align:center;font-size:.95rem;font-weight:900">${dn2}${m.winner===m.t2?' 🏆':''}</div>
     </div>
     ${scoreOnly?'':`<div style="border:1px solid #dbe3ef;border-radius:11px;overflow:hidden">
@@ -13519,7 +13520,7 @@ function openSimpleMatchDetail(key,mid){
       </div>${rows}
     </div>`}
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
-      ${(scoreOnly?AD&&!m.bye:(AD||OP||canEditMatchByDirector(key,m)||canEditMatchByClubMember(key,m)||isPublicResultEntryEnabled()))?`<button class="btn btn-primary" onclick="openMatchOperationsEdit('${key}','${m.id}')">✏️ 결과 수정</button>`:''}
+      ${(scoreOnly?AD&&!m.bye:(AD||OP||canEditMatchByDirector(key,m)||canEditMatchByClubMember(key,m)||isPublicResultEntryEnabled()))?`<button class="btn btn-primary" onclick="openMatchOperationsEdit('${key}','${m.id}')">${scoreOnly&&st.winnerOnly?'스코어 입력':'✏️ 결과 수정'}</button>`:''}
       <button class="btn btn-outline" onclick="cm('mSimpleMatchDetail')">닫기</button>
     </div>
   </div>`;
@@ -13594,7 +13595,7 @@ function mCard(m,key,dn1,dn2,done,sc1,sc2,label){
   if(isEventPairMatch(key)){
     const state=getMatchResultState(key,m),ready=!m.bye&&m.t1!=null&&m.t2!=null;
     const button=state.done&&!m.bye||ready&&AD;
-    return `<div class="m3card" id="${getMatchCardDomId(key,m.id)}" data-match-id="${esc(m.id)}" style="padding:12px;margin-bottom:8px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="m3badge">${label||'경기'}</span><span>${m.court?'🎾 '+esc(m.court):''}</span><b>${state.done?'완료':ready?'대기':'진출팀 대기'}</b></div><div style="margin:8px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(dn1)}</strong><b>${m.bye?'부전승':state.done?state.disp1+' : '+state.disp2:'vs'}</b><strong>${esc(dn2)}</strong></div>${button?`<button type="button" class="btn ${state.done?'btn-outline':'btn-accent'}" onclick="openMatchOperations('${esc(key)}','${esc(m.id)}')">${state.done?'스코어 확인':'스코어 입력'}</button>`:''}</div>`;
+    return `<div class="m3card" id="${getMatchCardDomId(key,m.id)}" data-match-id="${esc(m.id)}" style="padding:12px;margin-bottom:8px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="m3badge">${label||'경기'}</span><span>${m.court?'🎾 '+esc(m.court):''}</span><b>${state.done?'완료':ready?'대기':'진출팀 대기'}</b></div><div style="margin:8px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>${esc(dn1)}</strong><b>${m.bye?'부전승':state.winnerOnly?(state.winner===m.t1?'왼쪽 승 · 점수 미입력':'오른쪽 승 · 점수 미입력'):state.done?state.disp1+' : '+state.disp2:'vs'}</b><strong>${esc(dn2)}</strong></div>${button?`<button type="button" class="btn ${state.done?'btn-outline':'btn-accent'}" onclick="openMatchOperations('${esc(key)}','${esc(m.id)}')">${state.done?'결과 확인':'결과 입력'}</button>`:''}</div>`;
   }
   const wn1=done&&m.winner===m.t1,wn2=done&&m.winner===m.t2;
   const rbs=visibleMatchOrderRubbers(key,m);
@@ -18765,8 +18766,28 @@ function openEventScoreEditor(key,m){
   const {t1,t2}=getMatchTeamObjects(key,m);
   if(!t1||!t2){toast('양쪽 진출팀이 확정된 뒤 스코어를 입력할 수 있습니다.','info');return;}
   let d=ge('eventGameScoreDialog');
-  if(!d){d=eventPairNode('dialog','',document.body);d.id='eventGameScoreDialog';d.setAttribute('aria-label','경기 스코어 입력');d.style.cssText='position:fixed;inset:0;margin:auto;width:min(440px,calc(100vw - 24px));height:fit-content;max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:auto;padding:clamp(14px,4vw,22px);border:1px solid #cbd5e1;border-radius:16px;box-shadow:0 18px 56px #0f172a40';}
-  d.replaceChildren();eventPairNode('h3','경기 스코어 입력',d);
+  if(!d){d=eventPairNode('dialog','',document.body);d.id='eventGameScoreDialog';d.setAttribute('aria-label','경기 결과 입력');d.style.cssText='position:fixed;inset:0;margin:auto;width:min(440px,calc(100vw - 24px));height:fit-content;max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:auto;padding:clamp(14px,4vw,22px);border:1px solid #cbd5e1;border-radius:16px;box-shadow:0 18px 56px #0f172a40';}
+  d.replaceChildren();eventPairNode('h3','경기 결과 입력',d);
+  const teamNames=[tdn(t1,key,m.t1),tdn(t2,key,m.t2)];
+  const openedTeams=[m.t1,m.t2];
+  const resultStamp=match=>JSON.stringify([match.winner??null,match.simpleResult??null,match.rubbers??[]]);
+  const openedResult=resultStamp(m);
+  const state=getMatchResultState(key,m);
+  const winnerButtons=[];
+  const status=eventPairNode('p','',d);status.setAttribute('role','status');status.style.cssText='margin:0;color:#9a3412';
+  if((!state.done||state.winnerOnly)&&['group','main','bronze'].includes(m.phase)){
+    const quickWin=eventPairNode('div','',d);
+    quickWin.style.cssText='padding:10px;margin-top:10px;border:1px solid #cbd5e1;border-radius:10px';
+    eventPairNode('strong','스코어 없이 승패만 기록',quickWin);
+    if(state.winnerOnly)eventPairNode('p',teamNames[state.winner===m.t1?0:1]+' 승 · 점수 미입력',quickWin);
+    const winRow=eventPairNode('div','',quickWin);
+    winRow.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px';
+    teamNames.forEach((name,side)=>{
+      const button=eventPairButton(name+' 승',winRow,()=>saveResult(null,side));
+      button.style.cssText='white-space:normal;overflow-wrap:anywhere;min-width:0;justify-content:center;padding:8px';
+      winnerButtons.push(button);
+    });
+  }
   eventPairNode('p','진 팀의 0~5점 버튼을 누르면 상대에게 6점이 들어갑니다. 다른 점수는 입력칸에서 직접 수정할 수 있습니다.',d).style.cssText='margin:6px 0 16px;color:var(--text2,#475569);line-height:1.5';
   const form=eventPairNode('form','',d),row=eventPairNode('div','',form);
   row.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px';
@@ -18808,7 +18829,6 @@ function openEventScoreEditor(key,m){
       choices.push({button,input,value});
     }
   }
-  const status=eventPairNode('p','',form);status.setAttribute('role','status');
   let autoField=null;
   function fillOpponent(input,opponent){
     if(autoField===input)autoField=null;
@@ -18829,29 +18849,63 @@ function openEventScoreEditor(key,m){
   const touch=window.matchMedia('(pointer: coarse)').matches;
   if(touch)close.autofocus=true;
   d.oncancel=e=>{if(save.disabled)e.preventDefault();};
-  form.onsubmit=async e=>{
-    e.preventDefault();if(!AD||save.disabled)return;
-    const list=G.matches[key]||[],current=list.find(x=>String(x.id)===String(m.id));
-    if(!current||current.t1!==m.t1||current.t2!==m.t2||current.bye){status.textContent='대진이 변경됐습니다. 창을 닫고 다시 열어 주세요.';return;}
+  form.onsubmit=e=>{
+    e.preventDefault();
     let result;try{result=parseEventGameScore(s1.value,s2.value);}catch(err){status.textContent=err.message;return;}
-    const winner=result.winner===0?current.t1:current.t2;
-    const mainStarted=list.some(x=>x.phase==='main'&&!x.bye&&getMatchResultState(key,x).started);
-    const next=list.find(x=>x.phase==='main'&&x.round===current.round+1&&x.slot===Math.floor(current.slot/2));
-    if(current.winner!=null&&((current.phase==='group'&&mainStarted)||(current.phase==='main'&&winner!==current.winner&&next&&getMatchResultState(key,next).started))){status.textContent='다음 경기가 이미 진행됐습니다. 기존 대진을 보호하기 위해 결과를 바꿀 수 없습니다.';return;}
-    save.disabled=close.disabled=true;status.textContent='저장 중…';
-    let saved=false;const before={...current};
+    return saveResult(result,result.winner);
+  };
+  async function saveResult(result,side){
+    if(!AD||save.disabled)return;
+    const winnerOnly=result===null;
+    const list=G.matches[key]||[],current=list.find(x=>String(x.id)===String(m.id));
+    const stillCurrent=()=>current&&(G.matches[key]||[]).find(x=>String(x.id)===String(m.id))===current&&current.t1===openedTeams[0]&&current.t2===openedTeams[1]&&!current.bye&&resultStamp(current)===openedResult;
+    if(!stillCurrent()){status.textContent='대진 또는 결과가 변경됐습니다. 창을 닫고 다시 열어 주세요.';return;}
+    const currentState=getMatchResultState(key,current);
+    if(winnerOnly&&currentState.done&&!currentState.winnerOnly)return;
+    const winner=openedTeams[side];
+    if(winnerOnly&&currentState.winnerOnly&&winner===currentState.winner){status.textContent='이미 이 팀의 승리로 저장되어 있습니다.';return;}
+    if(winnerOnly&&!confirm(teamNames[side]+' 팀의 승리로 기록할까요?\n스코어는 비워 두며 나중에 입력할 수 있습니다.'))return;
+    for(const button of [save,close,...winnerButtons])button.disabled=true;
+    status.textContent='저장 중…';
+    let saved=false, before;
     try{
       if(!await confirmEventOrganizer()){status.textContent='운영자 Google 로그인이 필요합니다.';return;}
-      Object.assign(current,{winner,simpleResult:null,rubbers:[{...result,players1:[...(t1.players||[])],players2:[...(t2.players||[])],tiebreak:false}]});
+      if(!AD||!stillCurrent()){status.textContent='대진 또는 결과가 변경됐습니다. 창을 닫고 다시 열어 주세요.';return;}
+      before={...current};
+      const liveList=G.matches[key]||[];
+      const next=liveList.find(x=>x.phase==='main'&&Number(x.round)===Number(current.round)+1&&Number(x.slot)===Math.floor(Number(current.slot)/2));
+      if(current.phase==='main'&&before.winner!=null&&winner!==before.winner&&next&&!next.bye&&getMatchResultState(key,next).started){
+        status.textContent='다음 경기가 이미 진행됐습니다. 승리팀을 바꿀 수 없습니다.';return;
+      }
+      const update=winnerOnly?{
+        winner,rubbers:[],simpleResult:{confirmed:true,winnerOnly:true,winnerSide:side+1,scorePending:true,detailsPending:true,confirmedAt:new Date().toISOString(),confirmedBy:'관리자',phase:current.phase}
+      }:{winner,simpleResult:null,rubbers:[{...result,players1:[...(t1.players||[])],players2:[...(t2.players||[])],tiebreak:false}]};
+      if(current.phase==='group'&&liveList.some(x=>x.phase==='main'||x.phase==='playin')){
+        const oldLabels=getPrelimResolvedLabelMap(key);
+        const idx=liveList.indexOf(current);
+        liveList[idx]={...current,...update};
+        let newLabels;
+        try{newLabels=getPrelimResolvedLabelMap(key);}finally{liveList[idx]=current;}
+        const bracketStarted=liveList.some(x=>(x.phase==='main'||x.phase==='playin')&&!x.bye&&getMatchResultState(key,x).started);
+        if(Object.keys(oldLabels).some(label=>!newLabels[label])||
+          (bracketStarted&&Object.keys(newLabels).some(label=>newLabels[label].ti!==oldLabels[label]?.ti))){
+          status.textContent='이미 확정된 본선 진출 순위가 달라질 수 있어 저장하지 않았습니다. 예선 결과와 본선 대진을 확인해 주세요.';return;
+        }
+      }
+      Object.assign(current,update);
       await persistSingleMatchDoc(key,current);saved=true;
       if(current.phase==='group'&&syncIndividualMainBracketFromPrelim(key))await stM(key);
       if(current.phase==='main'&&winner!==before.winner)await autoAdv(key,current.id);
-      d.close();toast('스코어 저장 완료: '+result.score1+' : '+result.score2,'success');renderBracket();
+      d.close();toast(winnerOnly?teamNames[side]+' 승리 저장 · 점수 미입력':'스코어 저장 완료: '+result.score1+' : '+result.score2,'success');renderBracket();
     }catch(err){
-      if(!saved){Object.assign(current,before);if(!Object.hasOwn(before,'simpleResult'))delete current.simpleResult;status.textContent='스코어를 저장하지 못했습니다. '+err.message;}
-      else status.textContent='스코어는 저장됐지만 본선 반영에 실패했습니다. 대진표에서 확인해 주세요.';
-    }finally{save.disabled=close.disabled=false;}
-  };
+      if(!saved){
+        if(before){for(const field of ['winner','simpleResult','rubbers','_id']){
+          if(Object.hasOwn(before,field))current[field]=before[field];else delete current[field];
+        }}
+        status.textContent='결과를 저장하지 못했습니다. '+err.message;
+      }else status.textContent='결과는 저장됐지만 본선 반영에 실패했습니다. 대진표에서 확인해 주세요.';
+    }finally{for(const button of [save,close,...winnerButtons])button.disabled=false;}
+  }
   if(!d.open)d.showModal();if(!touch)s1.focus({preventScroll:true});
 }
 function openM3(key,mid,forceEdit=false){
@@ -29673,6 +29727,7 @@ function outputScoreText(key,m,blank=false){
   const rs=getMatchResultState(key,m);
   if(m?.bye)return '부전승';
   if(!rs.started&&!rs.done)return '　 : 　';
+  if(rs.winnerOnly&&isEventPairMatch(key))return '승패만 기록';
   return `${rs.disp1} : ${rs.disp2}`;
 }
 function outputHistoricalRegs(tid,div){
@@ -29919,7 +29974,7 @@ function outputBottomUpTreeHtml(tid,div,blank=false,interactive=false){
           const ready=m.t1!==null&&m.t1!==undefined&&m.t2!==null&&m.t2!==undefined;
           const canEdit=!!(AD||OP||canEditMatchByClubMember(key,m));
           const canOperate=canEdit&&ready;
-          const score=done?`${st.disp1??st.sc1??0}:${st.disp2??st.sc2??0}`:(ready?'입력':'승자대기');
+          const score=done?(pairSlots&&st.winnerOnly?'승패 확정':`${st.disp1??st.sc1??0}:${st.disp2??st.sc2??0}`):(ready?'입력':'승자대기');
           const action=done?'결과확인':(ready?(canOperate?'결과입력':'경기확인'):'앞 경기 승자 확정 대기');
           const click=`openPyramidMatchAction('${key}','${matchId}',${Number(m.round||0)},${Number(m.slot||0)})`;
           const chipW=n>=32?46:n>=16?56:66;
