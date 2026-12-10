@@ -30269,9 +30269,16 @@ function outputEventMainPrint(tid,div,t,blank){
   const tree=renderEventMainPyramid(tid,div,t,draw,cfg,false,null,true,true,blank)||
     (main.length?outputBottomUpTreeHtml(tid,div,blank,false,null,null,true,true):outputPreDrawPyramidSkeleton(tid,div,null,true,true));
   const qualifying=matches.filter(m=>['playin','play-in'].includes(m.phase)||['playin','play-in'].includes(m.stage));
-  const team=(m,i)=>outputEsc(outputPrintTeamName(outputTeamName(key,m['t'+i])));
+  const team=(m,i)=>outputPrintQualifyingSide(m['source'+i+'Label'],outputTeamName(key,m['t'+i]));
   const play=qualifying.length?'<section class="oc-round"><div class="oc-round-title">진출전</div><table><thead><tr><th>No</th><th>팀1</th><th>결과</th><th>팀2</th></tr></thead><tbody>'+qualifying.map((m,i)=>'<tr><td>'+(i+1)+'</td><td>'+team(m,1)+'</td><td class="oc-score">'+outputEsc(outputScoreText(key,m,blank))+'</td><td>'+team(m,2)+'</td></tr>').join('')+'</tbody></table></section>':'';
   return heading+play+'<div class="output-pyramid-viewport" style="max-width:100%;overflow-x:auto">'+tree+'</div>';
+}
+function outputPrintQualifyingSide(sourceLabel,name){
+  const seed=String(sourceLabel||'').trim().match(/^(\d+)\s*조\s*(\d+)\s*위$/);
+  const label=seed?seed[1]+'조 '+seed[2]+'위':'';
+  const team=outputPrintTeamName(name);
+  return (label?'<div class="oc-playin-seed" style="color:#825400;font-weight:850">'+outputEsc(label)+'</div>':'')+
+    '<div class="oc-playin-team" style="min-height:1.25em">'+(team===label?'':outputEsc(team))+'</div>';
 }
 function outputPrintTeamName(name){
   return /^(?:팀\s*)?미정$|^빈슬롯$/.test(String(name||'').trim())?'':String(name||'');
@@ -30353,7 +30360,7 @@ function outputBottomUpTreeHtml(tid,div,blank=false,interactive=false,view=null,
   const lineBudget=Math.max(1,...entrants.map(e=>pairNames(e).reduce((sum,name)=>sum+Math.ceil(Array.from(name).length/charsPerLine)+Math.ceil(Array.from(pairClub(name,e)).length/(charsPerLine*1.2)),0)));
   const slotHeight=pairSlots?(compact?(view?.preview?65:Math.max(80,42+lineBudget*Math.ceil(pairFont*1.32))):Math.max(112,54+lineBudget*Math.ceil(pairFont*1.32))):116;
   const playLines=view?.play?.sides.map(e=>pairNames(e).reduce((sum,name)=>sum+Math.ceil(Array.from(name).length/8)+Math.ceil(Array.from(pairClub(name,e)).length/10),0))||[];
-  const height=baseY+slotHeight+(compact?(view?75+Math.max(1,...playLines)*22:10):26+(view?145:0));
+  const height=baseY+slotHeight+(compact?(view?75+(print?18:0)+Math.max(1,...playLines)*22:10):26+(view?145:0));
   const x=i=>(i+.5)*width/n, BLUE='#1565c0', THIN='#a9b8cc';
 
   const winnerTeam=m=>{
@@ -30488,7 +30495,7 @@ function outputBottomUpTreeHtml(tid,div,blank=false,interactive=false,view=null,
     const p=view.play, target=x(p.index), cardW=compact?352:286, cardTop=baseY+slotHeight+(compact?19:36);
     const middle=Math.max(cardW/2+6,Math.min(width-cardW/2-6,target));
     paths+=`<path d="M ${target} ${baseY+slotHeight+3} V ${cardTop-13} H ${middle} V ${cardTop}" fill="none" stroke="${p.winner!=null?BLUE:'#94723c'}" stroke-width="2"/>`;
-    const team=p.sides.map(e=>`<div style="overflow-wrap:anywhere;font-weight:850">${!view.preview&&e.team!=null&&roster?pairNames(e).map(n=>`<div>${outputEsc(n)}${pairClubHtml(n,e)}</div>`).join(''):outputEsc(print?outputPrintTeamName(e.team==null?'':e.name):view.preview?'팀 미정':e.team==null?e.sourceLabel||'팀 미정':e.name)}</div>`).join('<span style="color:#64748b">vs</span>');
+    const team=p.sides.map(e=>`<div style="overflow-wrap:anywhere;font-weight:850">${!view.preview&&e.team!=null&&roster?pairNames(e).map(n=>`<div>${outputEsc(n)}${pairClubHtml(n,e)}</div>`).join(''):print?outputPrintQualifyingSide(view.preview?'':e.sourceLabel,e.team==null?'':e.name):outputEsc(view.preview?'팀 미정':e.team==null?e.sourceLabel||'팀 미정':e.name)}</div>`).join('<span style="color:#64748b">vs</span>');
     const m=p.match, mid=String(m.id||m._id||'');
     const control=interactive&&mid&&m.t1!=null&&m.t2!=null?`<button type="button" data-pyramid-op="1" class="btn btn-outline" style="margin-top:5px;padding:3px 10px;font-size:.72rem" onclick="event.stopPropagation();openPyramidMatchAction('${outputEsc(key)}','${outputEsc(mid)}',${Number(m.round)},${Number(m.slot)})">${p.winner!=null?'결과 확인':'경기 결과'}</button>`:'';
     playCard=`<div class="bv-playin-card" style="position:absolute;left:${middle}px;top:${cardTop}px;transform:translateX(-50%);width:${cardW}px;box-sizing:border-box;padding:7px 8px;background:#fff7e6;border:1px solid #c69649;border-radius:8px;text-align:center;color:#302517"><strong style="display:block;margin-bottom:4px;font-size:13px">진출전${!blank&&p.score?' · '+outputEsc(p.score):''}</strong><div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center;font-size:12px">${team}</div>${control}</div>`;

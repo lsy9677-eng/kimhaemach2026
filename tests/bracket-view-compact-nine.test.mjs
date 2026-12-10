@@ -78,3 +78,22 @@ test('Gaenari output marks exactly two byes, leaves unfilled slots empty, and ha
  const actual=c.outputEventMainPrint('t','개나리부',t,true);
  assert.equal((actual.match(/>부전승</g)||[]).length,2);assert.doesNotMatch(actual,/미정|>진출전</);
 });
+
+test('print qualifying seeds remain above empty or resolved team names without inventing a pre-draw seed',()=>{
+ const {c,entries,draw}=setup(),key='t_테린이부',t=c.G.tournaments[0];
+ c.G.draws[key]=draw;
+ assert.doesNotMatch(c.outputEventMainPrint('t','테린이부',t,true),/oc-playin-seed/);
+ const input=entries.map((e,i)=>({...e,gn:Math.floor(i/3)+1,rk:i%3+1}));
+ const plan=planEventMain(input,()=>0.5);
+ c.G.matches[key]=c.buildMainMatches(plan.matchSlots,plan.n);
+ const m=c.G.matches[key].find(m=>m.round===0&&!m.bye),original=m.t1;
+ m.source1Label='2조 3위'; m.source2Label='1조 3위';m.t1=null;
+ for(const blank of [true,false]) {
+  const card=c.outputEventMainPrint('t','테린이부',t,blank).split('class="bv-playin-card"')[1];
+  assert.match(card,/oc-playin-seed[^>]*>2조 3위<\/div><div class="oc-playin-team"[^>]*><\/div>/);
+  assert.match(card,/oc-playin-seed[^>]*>1조 3위<\/div><div class="oc-playin-team"[^>]*>팀\d+<\/div>/);
+  assert.doesNotMatch(card,/미정/);
+ }
+ m.t1=original;
+ assert.match(c.outputEventMainPrint('t','테린이부',t,true),/2조 3위<\/div><div class="oc-playin-team"[^>]*>팀\d+/);
+});
