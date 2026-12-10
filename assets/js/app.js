@@ -10259,7 +10259,7 @@ function renderEventEntryRoster(parent,entries,onEdit,replacement=null,showCaree
   if(!entries.length){eventPairNode('p','아직 접수된 참가자가 없습니다.',parent);return;}
   const tbl=eventPairNode('table','',parent);tbl.setAttribute('aria-label','접수 명단');tbl.style.cssText='width:100%;table-layout:auto;border-collapse:collapse;margin-bottom:16px;font-size:.9rem';
   const head=eventPairNode('tr','',eventPairNode('thead','',tbl));
-  for(const label of ['번호','이름','소속',...(showCareer?['구력']:[]),...((onEdit||replacement)?['관리']:[])]){const th=eventPairNode('th',label,head);th.scope='col';th.style.cssText='text-align:left;background:#eef4f2;padding:8px 5px';}
+  for(const label of ['번호','이름','소속',...(showCareer?['구력']:[]),...((onEdit||replacement)?['관리']:[])]){const th=eventPairNode('th',label,head);th.scope='col';th.style.cssText='text-align:center;background:#174d40;color:#fff;font-weight:800;padding:8px 5px';}
   const body=eventPairNode('tbody','',tbl);
   entries.forEach((e,i)=>{const row=eventPairNode('tr','',body);for(const v of [i+1,e.name,eventClubDisplay(e.club),...(showCareer?[eventCareerText(e)]:[])]){const cell=eventPairNode('td',String(v??'—'),row);cell.style.cssText='padding:8px 5px;border-bottom:1px solid #dce6e1;overflow-wrap:anywhere';}if(onEdit){const td=eventPairNode('td','',row);eventPairButton('수정',td,()=>onEdit(e,false)).setAttribute('aria-label',e.name+' 수정');eventPairButton('삭제',td,()=>onEdit(e,true)).setAttribute('aria-label',e.name+' 삭제');}else if(replacement){const td=eventPairNode('td','',row);if(replacement.eligible(e))eventPairButton('선수 교체',td,()=>replacement.open(e)).setAttribute('aria-label',e.name+' 선수 교체');}});
 }
@@ -24634,12 +24634,16 @@ function closeRegSaveMenu44(){
 
 // ── 팀 등록 명단 내보내기 (로그인 불필요) ────────────────────────────────
 // PHASE221: administrators choose a private or public roster export.
-function chooseRosterExportAudience(){
+function chooseRosterExportAudience(eventRoster=false){
   if(!AD)return Promise.resolve(false);
   return new Promise(resolve=>{
     const overlay=document.createElement('div');
     overlay.style.cssText='position:fixed;inset:0;background:#0008;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px';
     overlay.innerHTML='<div role="dialog" aria-modal="true" aria-label="출력 대상 선택" style="width:100%;max-width:380px;background:#fff;color:#10213d;border-radius:14px;padding:22px"><b style="font-size:1.1rem">출력 대상 선택</b><p style="font-size:.85rem">관리자용에는 첫 출전자 표시가 포함됩니다. 일반 공유용에는 표시되지 않습니다.</p><button type="button" data-public class="btn btn-primary" style="width:100%;margin-bottom:10px">일반 공유용</button><button type="button" data-admin class="btn btn-outline" style="width:100%;margin-bottom:10px">관리자용 · 첫 출전자 표시</button><button type="button" data-cancel class="btn btn-gray" style="width:100%">취소</button></div>';
+    if(eventRoster){
+      overlay.querySelector('p').textContent='일반 공유용은 이름과 소속만, 관리자용은 구력까지 포함합니다.';
+      overlay.querySelector('[data-admin]').textContent='관리자용 · 구력 포함';
+    }
     const done=value=>{overlay.remove();resolve(value);};
     overlay.querySelector('[data-public]').onclick=()=>done(false);
     overlay.querySelector('[data-admin]').onclick=()=>done(true);
@@ -24654,11 +24658,64 @@ function rosterExportDoublesCount(t,div,team){
   if(Number.isInteger(recorded)&&recorded>=1&&recorded<=5)return recorded;
   return gDS(t,div).doublesCount;
 }
+async function loadEventRosterExport44(t,selectedDiv){
+  const divs=t.divisions||[];
+  const target=selectedDiv&&divs.includes(selectedDiv)?[selectedDiv]:divs;
+  if(!target.length)throw Error('등록된 부서가 없습니다.');
+  const organizer=eventPairManager(t);
+  const audience=organizer?await chooseRosterExportAudience(true):false;
+  if(audience===null)return null;
+  const groups=await Promise.all(target.map(async div=>{
+    try{
+      const snap=await getDocFromServer(eventPairRef(t.id,div));
+      const state=snap.data();
+      return {div,entries:Array.isArray(state?.entries)?state.entries:[]};
+    }catch(_){throw Error(dl(div)+' 최신 접수 명단을 불러오지 못했습니다. 다시 시도해 주세요.');}
+  }));
+  return {groups,showCareer:audience===true&&eventPairManager(t),label:target.length===1&&target[0]===selectedDiv?dl(selectedDiv):'전체 부서'};
+}
+async function buildEventRosterExportEl44(t,selectedDiv){
+  const roster=await loadEventRosterExport44(t,selectedDiv);
+  if(!roster)return null;
+  const wrap=eventPairNode('article','');
+  wrap.dataset.eventRosterExport='1';
+  wrap.style.cssText='position:fixed;left:-9999px;top:0;width:540px;box-sizing:border-box;background:#f0f4fa;color:#14243b;padding:16px;font-family:inherit;z-index:-1';
+  const header=eventPairNode('header','',wrap);
+  header.style.cssText='text-align:center;border-bottom:2px solid #174d40;padding-bottom:9px;margin-bottom:12px';
+  eventPairNode('h3',t.name||'대회',header).style.cssText='margin:0 0 4px;font-size:1.14rem;font-weight:850';
+  const total=roster.groups.reduce((n,g)=>n+g.entries.length,0);
+  eventPairNode('div','개인 접수 명단 · '+roster.label+' · '+total+'명',header).style.cssText='color:#174d40;font-weight:800';
+  if(t.date)eventPairNode('p',String(t.date),header).style.cssText='margin:3px 0 0;color:#475569;font-size:.8rem';
+  for(const {div,entries} of roster.groups){
+    const sec=eventPairNode('section','',wrap);
+    sec.style.cssText='padding:10px 10px 0;margin:0 0 8px;border:1px solid #d9e1ed;border-radius:9px;background:#fff';
+    eventPairNode('h4',dl(div)+' · '+entries.length+'명',sec).style.cssText='margin:0 0 7px;color:#174d40;font-weight:850';
+    renderEventEntryRoster(sec,entries,null,null,roster.showCareer);
+    const title=sec.querySelector('h4:nth-child(2)');if(title)title.hidden=true;
+  }
+  eventPairNode('p','저장 시각: '+new Date().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),wrap).style.cssText='margin:0;text-align:right;color:#52657c;font-size:.73rem';
+  document.body.appendChild(wrap);
+  return wrap;
+}
+async function saveEventRosterExcel44(t,selectedDiv){
+  const roster=await loadEventRosterExport44(t,selectedDiv);if(!roster)return;
+  const rows=[['부서','번호','이름','소속',...(roster.showCareer?['구력']:[])]];
+  for(const {div,entries} of roster.groups){
+    entries.forEach((e,i)=>rows.push([dl(div),i+1,e.name,eventClubDisplay(e.club),...(roster.showCareer?[eventCareerText(e)]:[])]));
+    if(!entries.length)rows.push([dl(div),'','접수 없음','',...(roster.showCareer?['']:[])]);
+  }
+  const sheet=XLSX.utils.aoa_to_sheet(rows);
+  sheet['!cols']=[{wch:13},{wch:8},{wch:17},{wch:22},...(roster.showCareer?[{wch:20}]:[])];
+  const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,sheet,'개인접수명단');
+  XLSX.writeFile(book,'개인접수명단_'+(t.name||'대회')+'_'+roster.label+'.xlsx');
+  toast('엑셀 저장 완료 📊','success');
+}
 async function _buildRegListEl44(){
   const tid=ge('regTS')?.value||'';
   const selDiv=ge('regDS')?.value||'';
   const t=G.tournaments.find(x=>x.id===tid);
   if(!t){toast('대회를 먼저 선택해 주세요','info');return null;}
+  if(eventPairIs(t))return buildEventRosterExportEl44(t,selDiv);
   const audience=await chooseRosterExportAudience();if(audience===null)return null;
   const showFirst=!!AD&&audience===true;
   const allDivs=[...(t.divisions||[])].sort((a,b)=>divOrder44(a)-divOrder44(b));
@@ -24736,7 +24793,7 @@ async function saveRegListImage44(){
     const selDiv=ge('regDS')?.value||'';
     const t=G.tournaments.find(x=>x.id===tid);
     const divLabel=selDiv?dl(selDiv):'전체';
-    const fname=`팀등록명단_${(t?.name||'').replace(/\s/g,'')}_${divLabel}_${new Date().toISOString().substring(0,10)}.png`;
+    const fname=`${eventPairIs(t)?'개인접수명단':'팀등록명단'}_${(t?.name||'').replace(/\s/g,'')}_${divLabel}_${new Date().toISOString().substring(0,10)}.png`;
     await new Promise(r=>setTimeout(r,80));
     const canvas=await html2canvas(wrap,{backgroundColor:'#f0f4fa',scale:3,useCORS:true,logging:false});
     document.body.removeChild(wrap);
@@ -24754,7 +24811,7 @@ async function saveRegListKakao44(){
     const selDiv=ge('regDS')?.value||'';
     const t=G.tournaments.find(x=>x.id===tid);
     const divLabel=selDiv?dl(selDiv):'전체';
-    const fname=`카톡_팀등록명단_${(t?.name||'').replace(/\s/g,'')}_${divLabel}_${new Date().toISOString().substring(0,10)}.png`;
+    const fname=`카톡_${eventPairIs(t)?'개인접수명단':'팀등록명단'}_${(t?.name||'').replace(/\s/g,'')}_${divLabel}_${new Date().toISOString().substring(0,10)}.png`;
     await new Promise(r=>setTimeout(r,80));
     const canvas=await html2canvas(wrap,{backgroundColor:'#f0f4fa',scale:3,useCORS:true,logging:false});
     document.body.removeChild(wrap);
@@ -24781,7 +24838,7 @@ async function saveRegListPDF44(){
     const selDiv=ge('regDS')?.value||'';
     const t=G.tournaments.find(x=>x.id===tid);
     const divLabel=selDiv?dl(selDiv):'전체';
-    const fname=`팀등록명단_${(t?.name||'').replace(/\s/g,'')}_${divLabel}_${new Date().toISOString().substring(0,10)}.pdf`;
+    const fname=`${eventPairIs(t)?'개인접수명단':'팀등록명단'}_${(t?.name||'').replace(/\s/g,'')}_${divLabel}_${new Date().toISOString().substring(0,10)}.pdf`;
     await new Promise(r=>setTimeout(r,80));
     const canvas=await html2canvas(wrap,{backgroundColor:'#f0f4fa',scale:3,useCORS:true,logging:false});
     document.body.removeChild(wrap);
@@ -24805,6 +24862,7 @@ async function saveRegListExcel44(){
   try{
     await ensureXLSX();
     const selDiv=ge('regDS')?.value||'';
+    if(eventPairIs(t))return await saveEventRosterExcel44(t,selDiv);
     const allDivs=[...(t.divisions||[])].sort((a,b)=>divOrder44(a)-divOrder44(b));
     const targetDivs=(selDiv&&allDivs.includes(selDiv))?[selDiv]:allDivs;
     const rows=[['부서','팀순번','클럽명','구분','번호','선수명']];
