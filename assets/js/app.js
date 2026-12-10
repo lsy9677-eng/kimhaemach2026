@@ -9163,7 +9163,7 @@ function onRegTC(){
   const t=G.tournaments.find(t=>t.id===tid);
   if(ds) ds.innerHTML='<option value="">-- 부서 선택 --</option>'+t.divisions.map(d=>`<option value="${d}">${dl(d)}</option>`).join('');
   renderRegisterDivisionOverview();
-  if(t.divisions.length===1){
+  if(t.divisions.length===1&&!eventPairIs(t)){
     ds.value=t.divisions[0];
     renderRL();
   }else if(ds.value && t.divisions.includes(ds.value)){
@@ -10071,13 +10071,13 @@ function renderEventPairRegistration(box,t){
   eventPairNode('p','개인별로 신청합니다. 페어와 예선 조는 대진표에서 관리자가 정합니다.',panel);
   const wanted=ge('regDS')?.value;
   const divs=t.divisions||[];
-  const pick=eventPairSelect(panel,[['','부서 선택'],...divs.map(d=>[d,dl(d)])],'신청 부서');
-  pick.value=divs.includes(wanted)?wanted:divs.length===1?divs[0]:'';
-  pick.addEventListener('change',()=>{ge('regDS').value=pick.value;renderRL();});
-  if(!pick.value)return;
+  const pick=eventPairSelect(panel,[['','전체 부서'],...divs.map(d=>[d,dl(d)])],'접수 현황 부서');
+  pick.value=divs.includes(wanted)?wanted:'';
+  const selectDivision=div=>{ge('regDS').value=div;renderRL();};
+  pick.addEventListener('change',()=>selectDivision(pick.value));
+  if(!pick.value){void renderEventAllDivisionIntake(panel,t,divs,selectDivision);return;}
   const div=pick.value,tid=t.id,careerRequired=isBeginnerEventDivision(div);
   let ref;try{ref=eventPairRef(tid,div);}catch(e){eventPairNode('p',e.message,panel);return;}
-  if(!wanted)ge('regDS').value=div;
   const status=eventPairNode('p','신청 현황을 불러오는 중입니다.',panel);status.setAttribute('role','status');
   const body=eventPairNode('div','',panel);
   let busy=false;
@@ -10213,6 +10213,41 @@ function renderEventPairRegistration(box,t){
   const refresh=eventPairButton('명단 새로고침',panel,()=>{if(!busy){delete box.dataset.eventPairKey;renderEventPairRegistration(box,t);}});
   refresh.style.marginTop='10px';
   loadEntries().catch(e=>{if(panel.isConnected)status.textContent='신청 정보를 읽지 못했습니다. '+e.message;});
+}
+
+
+async function renderEventAllDivisionIntake(panel,t,divs,selectDivision){
+  const status=eventPairNode('p','전체 부서 접수 현황을 불러오는 중입니다…',panel);status.setAttribute('role','status');
+  const content=eventPairNode('div','',panel);
+  if(eventPairOpen(t))eventPairNode('p','참가 신청은 위에서 부서를 선택해 주세요.',panel);
+  let loadVersion=0;
+  async function load(){
+    const version=++loadVersion;
+    status.textContent='전체 부서 접수 현황을 불러오는 중입니다…';
+    const results=await Promise.all(divs.map(async div=>{
+      try{
+        const snap=await getDocFromServer(eventPairRef(t.id,div));
+        const state=snap.data();
+        return {div,entries:Array.isArray(state?.entries)?state.entries:[]};
+      }catch{return {div,failed:true};}
+    }));
+    if(!panel.isConnected||version!==loadVersion)return;
+    const failed=results.filter(x=>x.failed).length,total=results.reduce((n,x)=>n+(x.entries?.length||0),0);
+    status.textContent=results.length===0?'등록된 부서가 없습니다.':
+      failed===results.length?'전체 접수 현황을 불러오지 못했습니다.':
+      failed?'조회된 부서 '+total+'명 · '+failed+'개 부서 조회 실패':'전체 접수 '+total+'명 · '+results.length+'개 부서';
+    content.replaceChildren();
+    for(const result of results){
+      const section=eventPairNode('section','',content);
+      section.style.cssText='padding:12px;margin:10px 0;border:1px solid #d8e5e0;border-radius:10px';
+      eventPairNode('h4',dl(result.div)+(result.failed?' · 조회 실패':' · '+result.entries.length+'명'),section);
+      if(result.failed)eventPairNode('p','이 부서의 접수 정보를 불러오지 못했습니다.',section);
+      else if(eventPairManager(t))renderEventEntryRoster(section,result.entries,null);
+      eventPairButton(eventPairManager(t)?'부서 명단 관리':'부서 보기',section,()=>selectDivision(result.div)).setAttribute('aria-label',dl(result.div)+' 부서 보기');
+    }
+  }
+  const refresh=eventPairButton('명단 새로고침',panel,()=>void load());refresh.style.marginTop='10px';
+  await load();
 }
 
 function eventCareerText(p){return Number.isInteger(p.careerMonths)?formatCareerMonths(p.careerMonths):p.careerYear?p.careerYear+'년차 (개월 미입력)':'—';}
