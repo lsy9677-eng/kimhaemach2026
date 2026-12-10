@@ -1880,7 +1880,32 @@ document.addEventListener('DOMContentLoaded', ()=>{setTimeout(applySimpleOrderMo
   text-align: left;
 }
 </style>
-<script type="module" src="assets/js/app.js?v=org345-event-club-labels"></script>
+<style id="bv-share-image-v1">
+/* Fixed export composition, independent of the phone/desktop modal. */
+.bv-full-export [data-bv-share] { padding:14px !important; margin:0 0 10px !important; color:#13223b; }
+.bv-full-export [data-bv-share]:last-child { margin-bottom:0 !important; }
+.bv-full-export [data-bv-share] > h3 { font-size:32px !important; line-height:1.25; margin:0 0 12px !important; }
+.bv-full-export [data-bv-share] > h4 { font-size:24px !important; line-height:1.25; margin:12px 0 8px !important; }
+.bv-full-export [data-bv-share] .bv-group-grid { gap:8px !important; align-items:start; }
+.bv-full-export [data-bv-share] .bv-group-grid[data-groups="1"] { grid-template-columns:1fr !important; }
+.bv-full-export [data-bv-share] .bv-group-grid[data-groups="3"] { grid-template-columns:repeat(3,minmax(0,1fr)) !important; }
+.bv-full-export [data-bv-share] .bv-group-heading { align-items:center; font-size:20px; line-height:1.2; padding:6px 8px !important; gap:4px !important; }
+.bv-full-export [data-bv-share] .bv-group-court { padding:4px 7px; border-radius:6px; color:white; background:#154c3e; font-size:24px; font-weight:850; overflow-wrap:anywhere; }
+.bv-full-export [data-bv-share] .bv-group-court[data-assigned="no"] { color:#334155; background:#e2e8f0; }
+.bv-full-export [data-bv-share] .bv-group-grid table { font-size:21px !important; line-height:1.25; }
+.bv-full-export [data-bv-share] .bv-group-grid th { font-size:17px; }
+.bv-full-export [data-bv-share] .bv-group-grid th:first-child { width:40px !important; }
+.bv-full-export [data-bv-share] .bv-group-grid td { padding:5px 6px !important; }
+.bv-full-export [data-bv-share] .bv-group-grid td:nth-child(2) > div { width:min(100%,16em) !important; }
+.bv-full-export [data-bv-share] .bv-main-status { font-size:21px !important; }
+.bv-full-export [data-bv-share] .bv-main-caption,
+.bv-full-export [data-bv-share] .bv-main-legend { font-size:15px !important; }
+.bv-full-export [data-bv-share] .pyramid-slot-provenance span,
+.bv-full-export [data-bv-share] .pyramid-slot-provenance strong { font-size:13px !important; }
+.bv-full-export [data-bv-share] .bv-playin-card > strong { font-size:20px !important; }
+.bv-full-export [data-bv-share] .bv-playin-card > div { font-size:17px !important; }
+</style>
+<script type="module" src="assets/js/app.js?v=org346-event-share-image"></script>
 
 <script>
   // 배포 안정화 모드: 기존 service worker 자동 해제 + 캐시 정리
