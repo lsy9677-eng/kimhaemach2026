@@ -10091,11 +10091,17 @@ function renderEventPairRegistration(box,t){
       const editable=eventPairRosterEditable(t,state);
       const roster=eventPairNode('section','',body);
       eventPairNode('h4','참가자 관리 · 관리자 전용',roster);
-      if(!editable)eventPairNode('p',state.finalizedAt?'예선 대진이 이미 확정되어 명단을 변경할 수 없습니다.':'대회가 종료되어 명단을 변경할 수 없습니다.',roster);
+      let canReplace=null;
+      if(!editable)eventPairNode('p',state.finalizedAt&&t.status!=='finished'?'대진 확정 후에는 경기 기록이 없는 페어의 선수만 교체할 수 있습니다. 조·파트너·코트는 그대로 유지됩니다.':'대회가 종료되어 명단을 변경할 수 없습니다.',roster);
       else if(!eventPairOpen(t))eventPairNode('p','신규 접수는 마감됐습니다. 관리자는 아래 명단에서 참가 정보를 수정하거나 삭제할 수 있습니다.',roster);
       if(state.finalizedAt&&t.status!=='finished'){
         const drawSnap=await getDocFromServer(doc(db,'draws',tid+'_'+div)).catch(()=>null);
-        if(panel.isConnected&&eventPairHasResetDraw(drawSnap?.data(),state)){
+        const draw=drawSnap?.data();
+        if(draw?.eventPairDraw&&draw.eventPairConfirmedAt===state.finalizedAt){
+          const waiting=new Set((state.waiting||[]).map(p=>p.id));
+          canReplace=e=>!waiting.has(e.id);
+        }
+        if(panel.isConnected&&eventPairHasResetDraw(draw,state)){
           eventPairButton('초기화 후 명단 잠금 해제',roster,async()=>{
             if(busy||!eventPairManager(t)||!confirm('이미 초기화한 부서의 편성 상태를 정리할까요? 개인 신청 명단과 접수 상태는 그대로 두고, 이전 추첨에서 남은 페어만 정리합니다.'))return;
             busy=true;
@@ -10105,7 +10111,7 @@ function renderEventPairRegistration(box,t){
           });
         }
       }
-      renderEventEntryRoster(roster,entries,editable?showRosterEdit:null);
+      renderEventEntryRoster(roster,entries,editable?showRosterEdit:null,canReplace?{eligible:canReplace,open:e=>showRosterEdit(e,false,true)}:null);
     }
     if(state.finalizedAt){
       eventPairNode('p','예선 대진이 확정됐습니다. 대진표에서 경기와 본선을 운영하세요.',body);
@@ -10151,28 +10157,29 @@ function renderEventPairRegistration(box,t){
     }else eventPairNode('p','개인 접수가 마감됐습니다.',body);
 
   }
-  function showRosterEdit(original,remove){
+  function showRosterEdit(original,remove,replacing=false){
     if(busy||!eventPairManager(t))return;
     panel.querySelector('.event-entry-edit')?.remove();
     const form=eventPairNode('form','',panel);form.className='event-entry-edit';
     form.style.cssText='border:1px solid #cbd5e1;border-radius:10px;padding:12px;margin:12px 0';
-    eventPairNode('h4',remove?'참가 신청 삭제 확인':'참가 정보 수정',form);
-    const feedback=eventPairNode('p',remove?original.name+' ('+original.club+') 님을 명단에서 삭제할까요?':'',form);
+    eventPairNode('h4',replacing?'선수 교체':remove?'참가 신청 삭제 확인':'참가 정보 수정',form);
+    const feedback=eventPairNode('p',replacing?original.name+' 선수 대신 같은 페어에 들어갈 새 선수를 입력하세요.':remove?original.name+' ('+original.club+') 님을 명단에서 삭제할까요?':'',form);
     feedback.setAttribute('role','status');
     let name,club,years,months;
     if(!remove){
-      name=eventPairField(form,'이름');name.value=original.name;
-      club=eventPairField(form,'소속');club.value=original.club;
+      name=eventPairField(form,'이름');name.value=replacing?'':original.name;
+      club=eventPairField(form,'소속');club.value=replacing?'':original.club;
       if(careerRequired){
         const fields=eventPairNode('div','',form);
         fields.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
         const num=(label,max,value)=>{const input=eventPairField(fields,label);input.type='number';input.min='0';input.max=String(max);input.step='1';input.value=String(value);return input;};
         const value=Number.isInteger(original.careerMonths)?original.careerMonths:Math.max(0,((original.careerYear||1)-1)*12);
         years=num('구력(년)',79,Math.floor(value/12));months=num('구력(개월)',11,value%12);
-        if(!Number.isInteger(original.careerMonths))eventPairNode('p','현재 명단에 개월 수가 없어 새로 입력할 수 있습니다.',form);
+        if(replacing){years.value='';months.value='';}
+        if(!replacing&&!Number.isInteger(original.careerMonths))eventPairNode('p','현재 명단에 개월 수가 없어 새로 입력할 수 있습니다.',form);
       }
     }
-    const submit=eventPairNode('button',remove?'삭제 확인':'수정 저장',form);
+    const submit=eventPairNode('button',replacing?'교체 저장':remove?'삭제 확인':'수정 저장',form);
     submit.type='submit';submit.className=remove?'btn btn-danger':'btn btn-primary';
     const cancel=eventPairButton('취소',form,()=>{if(!busy)form.remove();});
     form.addEventListener('submit',async e=>{
@@ -10181,9 +10188,11 @@ function renderEventPairRegistration(box,t){
       try{
         const next=remove?null:buildEventEntry(name.value,club.value,{careerRequired,...(careerRequired?{careerMonths:Number(years.value)*12+Number(months.value)}:{})});
         if(next&&eventRosterSignature([next])===eventRosterSignature([original])){feedback.textContent='바뀐 내용이 없습니다.';return;}
+        if(replacing&&!confirm(original.name+' → '+next.name+' 선수로 교체할까요? 기존 조·파트너·코트는 유지됩니다.')){feedback.textContent='교체하지 않았습니다.';return;}
         const account=await authenticateGuideUpload('organizer');
         if(usesGuideAuthentication('organizer')&&!account)throw Error('운영자 Google 로그인이 필요합니다.');
-        await runTransaction(db,async tx=>{
+        if(replacing)await replaceFinalizedEventPlayer(tid,div,original,next);
+        else await runTransaction(db,async tx=>{
           const current=(await tx.get(doc(db,'tournaments',tid))).data();
           const state=(await tx.get(ref)).data();
           if(!eventPairRosterEditable(current,state)||!current.divisions?.includes(div))throw Error('운영자 권한, 부서, 예선 확정 여부 또는 대회 상태를 확인해 주세요.');
@@ -10194,7 +10203,7 @@ function renderEventPairRegistration(box,t){
           tx.update(ref,{entries:updated});
         });
         eventPairDrafts.delete(tid+'|'+div);
-        form.remove();const message=remove?'참가 신청을 삭제했습니다.':'참가 정보를 수정했습니다.';
+        form.remove();const message=replacing?'선수를 교체했습니다.':remove?'참가 신청을 삭제했습니다.':'참가 정보를 수정했습니다.';
         try{await loadEntries(message);}catch{status.textContent=message+' 명단은 새로고침해 확인해 주세요.';}
       }catch(err){feedback.textContent='저장하지 못했습니다. '+(err.code==='permission-denied'?'운영자 권한 또는 대진 확정 여부를 확인해 주세요.':err.message);}
       finally{busy=false;submit.disabled=cancel.disabled=false;}
@@ -10207,15 +10216,64 @@ function renderEventPairRegistration(box,t){
 }
 
 function eventCareerText(p){return Number.isInteger(p.careerMonths)?formatCareerMonths(p.careerMonths):p.careerYear?p.careerYear+'년차 (개월 미입력)':'—';}
-function renderEventEntryRoster(parent,entries,onEdit){
+function renderEventEntryRoster(parent,entries,onEdit,replacement=null){
   const heading=eventPairNode('h4','접수 명단 · '+entries.length+'명',parent);heading.style.margin='12px 0 6px';
   if(!entries.length){eventPairNode('p','아직 접수된 참가자가 없습니다.',parent);return;}
   const tbl=eventPairNode('table','',parent);tbl.setAttribute('aria-label','접수 명단');tbl.style.cssText='width:100%;table-layout:auto;border-collapse:collapse;margin-bottom:16px;font-size:.9rem';
   const head=eventPairNode('tr','',eventPairNode('thead','',tbl));
-  for(const label of ['번호','이름','소속','구력',...(onEdit?['관리']:[])]){const th=eventPairNode('th',label,head);th.scope='col';th.style.cssText='text-align:left;background:#eef4f2;padding:8px 5px';}
+  for(const label of ['번호','이름','소속','구력',...((onEdit||replacement)?['관리']:[])]){const th=eventPairNode('th',label,head);th.scope='col';th.style.cssText='text-align:left;background:#eef4f2;padding:8px 5px';}
   const body=eventPairNode('tbody','',tbl);
-  entries.forEach((e,i)=>{const row=eventPairNode('tr','',body);for(const v of [i+1,e.name,e.club,eventCareerText(e)]){const cell=eventPairNode('td',String(v??'—'),row);cell.style.cssText='padding:8px 5px;border-bottom:1px solid #dce6e1;overflow-wrap:anywhere';}if(onEdit){const td=eventPairNode('td','',row);eventPairButton('수정',td,()=>onEdit(e,false)).setAttribute('aria-label',e.name+' 수정');eventPairButton('삭제',td,()=>onEdit(e,true)).setAttribute('aria-label',e.name+' 삭제');}});
+  entries.forEach((e,i)=>{const row=eventPairNode('tr','',body);for(const v of [i+1,e.name,e.club,eventCareerText(e)]){const cell=eventPairNode('td',String(v??'—'),row);cell.style.cssText='padding:8px 5px;border-bottom:1px solid #dce6e1;overflow-wrap:anywhere';}if(onEdit){const td=eventPairNode('td','',row);eventPairButton('수정',td,()=>onEdit(e,false)).setAttribute('aria-label',e.name+' 수정');eventPairButton('삭제',td,()=>onEdit(e,true)).setAttribute('aria-label',e.name+' 삭제');}else if(replacement){const td=eventPairNode('td','',row);if(replacement.eligible(e))eventPairButton('선수 교체',td,()=>replacement.open(e)).setAttribute('aria-label',e.name+' 선수 교체');}});
 }
+function planFinalizedEventPlayerReplacement({key,roster,registrations,matches,otherEntries,original,next,draw}){
+  const nameKey=n=>String(n??'').normalize('NFC').toLowerCase().replace(/\s+/g,'');
+  const oldName=nameKey(original.name), newName=nameKey(next.name);
+  const idx=roster.findIndex(p=>p.id===original.id);
+  if(idx<0||eventRosterSignature([roster[idx]])!==eventRosterSignature([original]))throw Error('명단이 변경됐습니다. 다시 확인해 주세요.');
+  if(roster.filter(p=>nameKey(p.name)===oldName).length!==1)throw Error('동명이인이 있어 기존 선수의 페어를 확정할 수 없습니다.');
+  if(!newName||newName===oldName||[...roster,...otherEntries].some(p=>p.id===next.id||nameKey(p.name)===newName))throw Error('이미 접수된 선수 또는 기존 선수와 같은 이름은 교체할 수 없습니다.');
+  const slots=registrations.flatMap((team,i)=>Array.isArray(team.players)?team.players.map((p,j)=>({p,i,j})):[]).filter(v=>nameKey(v.p)===oldName);
+  if(slots.length!==1)throw Error('확정된 페어에서 교체할 선수를 한 명으로 확인하지 못했습니다.');
+  const {i,j}=slots[0], pair=registrations[i];
+  if(pair.tournamentType!==EVENT_PAIR_DRAW||pair.players.length!==2||!draw.groups.some(g=>g.teams?.includes(i)))throw Error('확정된 이벤트 페어를 찾지 못했습니다.');
+  if(matches.some(m=>!m.bye&&[m.t1,m.t2].some(n=>n!=null&&String(n)===String(i))&&
+    (m.winner!=null||m.simpleResult!=null||m.startedAt||m.status==='playing'||m.status==='completed'||getMatchResultState(key,m).started)))
+    throw Error('이 페어의 경기 기록이 있어 교체할 수 없습니다.');
+  const entries=roster.slice(),players=pair.players.slice();
+  entries[idx]=next;players[j]=next.name;
+  return {entries,pair,players};
+}
+async function replaceFinalizedEventPlayer(tid,div,original,next){
+  const key=tid+'_'+div,t=G.tournaments.find(x=>x.id===tid);
+  if(!eventPairManager(t))throw Error('이벤트 운영자 권한이 필요합니다.');
+  const tournamentRef=doc(db,'tournaments',tid),rosterRef=eventPairRef(tid,div),drawRef=doc(db,'draws',key);
+  const [look,reg,match]=await Promise.all([getDocFromServer(drawRef),...['registrations','matches'].map(c=>getDocsFromServer(query(collection(db,c),where('tournamentId','==',tid))))]);
+  const regRefs=reg.docs.filter(s=>s.data().division===div).map(s=>s.ref);
+  const matchRefs=match.docs.filter(s=>s.data().division===div).map(s=>s.ref);
+  if(!regRefs.length||!matchRefs.length||regRefs.length+matchRefs.length>380)throw Error('경기 또는 페어 기록을 안전하게 확인할 수 없습니다.');
+  const otherDivisions=(t.divisions||[]).filter(d=>d!==div),otherRefs=otherDivisions.map(d=>eventPairRef(tid,d));
+  await runTransaction(db,async tx=>{
+    const [tr,rs,ds,...snapshots]=await Promise.all([tournamentRef,rosterRef,drawRef,...regRefs,...matchRefs,...otherRefs].map(r=>tx.get(r)));
+    const current=tr.data(),state=rs.data(),draw=ds.data();
+    if(!eventPairManager(current)||current.status==='finished'||!current.divisions?.includes(div)||eventRosterSignature([current.divisions])!==eventRosterSignature([t.divisions]))
+      throw Error('대회 상태 또는 관리자 권한을 다시 확인해 주세요.');
+    if(!state?.finalizedAt||!draw?.eventPairDraw||draw.eventPairConfirmedAt!==state.finalizedAt||!draw.groups?.length||
+        eventRosterSignature([draw])!==eventRosterSignature([look.data()]))throw Error('대진이 변경됐습니다. 화면을 다시 열어 주세요.');
+    const checked=snapshots.slice(0,regRefs.length+matchRefs.length);
+    if(checked.some(s=>!s.exists()||s.data().tournamentId!==tid||s.data().division!==div))throw Error('대진이나 페어 기록이 바뀌었습니다.');
+    const registrations=checked.slice(0,regRefs.length).map(s=>({...s.data(),_id:s.id,ref:s.ref})).sort(compareOrganizationRegistrationOrder);
+    const matches=checked.slice(regRefs.length).map(s=>s.data());
+    const otherEntries=snapshots.slice(checked.length).flatMap(s=>s.data()?.entries||[]);
+    const plan=planFinalizedEventPlayerReplacement({key,roster:state.entries,registrations,matches,otherEntries,original,next,draw});
+    tx.update(plan.pair.ref,{players:plan.players,club:plan.players.join(' / '),updatedAt:new Date().toISOString()});
+    tx.update(drawRef,{lastEventReplacement:{registrationId:plan.pair._id,at:serverTimestamp()}});
+    tx.update(rosterRef,{entries:plan.entries});
+    tx.update(tournamentRef,{pastArchive:null,pastArchiveRevision:increment(1)});
+  });
+  pastArchiveLocalInvalidation(tid);
+  try{await fetchTournamentBundle(tid,{force:true,acceptStale:false,bypassPastArchive:true});}catch(e){console.warn('Replacement saved; reload failed',e);}
+}
+
 async function openEventPrelimDraw(tid,div){
   const initial=G.tournaments.find(t=>t.id===tid);
   if(!eventPairManager(initial)||!initial.divisions?.includes(div)){toast('장유 이벤트 예선은 관리자만 편성할 수 있습니다.','info');return;}
