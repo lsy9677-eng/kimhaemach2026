@@ -10013,6 +10013,7 @@ function eventPairField(parent,label){
   i.className='form-input';i.type='text';i.required=true;i.maxLength=label==='이름'?30:40;
   return i;
 }
+function eventPairRosterEditable(t,state){return !!state&&eventPairManager(t)&&t.status!=='finished'&&!state.finalizedAt;}
 function renderEventPairRegistration(box,t){
   const key=t.id+'|'+(ge('regDS')?.value||'');
   const role=String(eventPairManager(t)),open=String(eventPairOpen(t));
@@ -10041,8 +10042,12 @@ function renderEventPairRegistration(box,t){
     status.textContent=(message?message+' ':'')+'개인 신청 '+entries.length+'명';
     body.replaceChildren();
     if(eventPairManager(t)){
-      if(state.finalizedAt||t.status==='finished')eventPairNode('p','예선 확정 또는 대회 종료 후에는 대진 보호를 위해 명단을 수정·삭제할 수 없습니다.',body);
-      renderEventEntryRoster(body,entries,!state.finalizedAt&&t.status!=='finished'?showRosterEdit:null);
+      const editable=eventPairRosterEditable(t,state);
+      const roster=eventPairNode('section','',body);
+      eventPairNode('h4','참가자 관리 · 관리자 전용',roster);
+      if(!editable)eventPairNode('p',state.finalizedAt?'예선 대진이 이미 확정되어 명단을 변경할 수 없습니다.':'대회가 종료되어 명단을 변경할 수 없습니다.',roster);
+      else if(!eventPairOpen(t))eventPairNode('p','신규 접수는 마감됐습니다. 관리자는 아래 명단에서 참가 정보를 수정하거나 삭제할 수 있습니다.',roster);
+      renderEventEntryRoster(roster,entries,editable?showRosterEdit:null);
     }
     if(state.finalizedAt){
       eventPairNode('p','예선 대진이 확정됐습니다. 대진표에서 경기와 본선을 운영하세요.',body);
@@ -10123,7 +10128,7 @@ function renderEventPairRegistration(box,t){
         await runTransaction(db,async tx=>{
           const current=(await tx.get(doc(db,'tournaments',tid))).data();
           const state=(await tx.get(ref)).data();
-          if(!eventPairManager(current)||!current.divisions?.includes(div)||current.status==='finished'||!state||state.finalizedAt)throw Error('예선이 확정됐거나 종료된 부서는 수정할 수 없습니다.');
+          if(!eventPairRosterEditable(current,state)||!current.divisions?.includes(div))throw Error('운영자 권한, 부서, 예선 확정 여부 또는 대회 상태를 확인해 주세요.');
           const roster=state.entries||[],idx=roster.findIndex(p=>p.id===original.id);
           if(idx<0||eventRosterSignature([roster[idx]])!==eventRosterSignature([original]))throw Error('참가 정보가 바뀌었습니다. 명단을 다시 불러와 주세요.');
           if(next&&roster.some((p,i)=>i!==idx&&p.id===next.id))throw Error('같은 이름과 소속으로 이미 신청한 참가자가 있습니다.');
