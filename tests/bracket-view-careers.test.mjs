@@ -11,7 +11,7 @@ function setup(){
   const c={reads,entries,body,admin:true,published:true,stamp:'stamp',
     G:{tournaments:[{id:'t',type:'event_pair_draw',divisions:['테린이부','개나리부']}],
       teams:{t_테린이부:[team],t_개나리부:[team]},draws:{t_테린이부:draw,t_개나리부:draw}},
-    eventPairManager:t=>c.admin&&t?.type==='event_pair_draw',ge:()=>body,
+    eventPairIs:()=>false,eventPairManager:t=>c.admin&&t?.type==='event_pair_draw',ge:()=>body,
     eventPairRef:(...parts)=>parts,getDocFromServer:async key=>{reads.push(key);return {data:()=>({entries,finalizedAt:c.stamp})}},
     formatCareerMonths,isBeginnerEventDivision,gDS:()=>({}),bracketPhasePublished:()=>c.published,
     getDrawAllowedCourts:()=>[],getGroupAssignedCourts:()=>[],outputEsc:s=>String(s).replaceAll('<','&lt;'),
