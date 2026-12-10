@@ -29,7 +29,7 @@ test('the admin preview and downloaded image share exact months and pair total o
   const c=setup();
   vm.runInContext("BV.tid='t'; BV.div='__ALL__'",c);
   await vm.runInContext("loadBracketViewCareers('t',bracketViewDivisions('t')).then(x=>{BV.careers=x;renderBracketView('t','__ALL__')})",c);
-  assert.match(c.body.innerHTML,/가람<\/b> <span>\(능동테니스\)<\/span> · 11개월/);
+  assert.match(c.body.innerHTML,/가람<\/b> <span>\(능동\)<\/span> · 11개월/);
   assert.match(c.body.innerHTML,/나래<\/b> <span>\(테사모\)<\/span> · 3년 2개월/);
   assert.match(c.body.innerHTML,/합산 구력 4년 1개월/);
   assert.equal(c.body.innerHTML.match(/합산 구력/g).length,1);

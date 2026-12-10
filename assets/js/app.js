@@ -10117,7 +10117,7 @@ function renderEventPairRegistration(box,t){
     }
     if(state.finalizedAt){
       eventPairNode('p','예선 대진이 확정됐습니다. 대진표에서 경기와 본선을 운영하세요.',body);
-      if(state.waiting?.length)eventPairNode('p','미편성 대기: '+state.waiting.map(p=>p.name+' ('+p.club+')').join(', '),body);
+      if(state.waiting?.length)eventPairNode('p','미편성 대기: '+state.waiting.map(p=>p.name+' ('+eventClubDisplay(p.club)+')').join(', '),body);
       eventPairButton('대진표 보기',body,()=>{showPage('bracket');const ts=ge('brTS');if(ts){ts.value=tid;ts.dispatchEvent(new Event('change'));}});
       return;
     }
@@ -10252,7 +10252,10 @@ async function renderEventAllDivisionIntake(panel,t,divs,selectDivision){
   await load();
 }
 
-function eventClubDisplay(club){return String(club??'').normalize('NFC').replace(/클럽/g,'').replace(/\s{2,}/g,' ').trim()||'무소속';}
+function eventClubDisplay(club){
+  const label=String(club??'').normalize('NFC').replace(/클럽/g,'').replace(/\s{2,}/g,' ').trim();
+  return /^(?:장유)?능동테니스$/.test(label.replace(/\s+/g,''))?'능동':label||'무소속';
+}
 function eventCareerText(p){return Number.isInteger(p.careerMonths)?formatCareerMonths(p.careerMonths):p.careerYear?p.careerYear+'년차 (개월 미입력)':'—';}
 function renderEventEntryRoster(parent,entries,onEdit,replacement=null,showCareer=true){
   const heading=eventPairNode('h4','접수 명단 · '+entries.length+'명',parent);heading.style.margin='12px 0 6px';
@@ -10334,7 +10337,7 @@ async function openEventPrelimDraw(tid,div){
     if(!eventPairManager(t))return;
     const ops=eventPairNode('section','',body); ops.className='event-prelim-controls';
     ops.style.cssText='margin-top:18px;padding-top:12px;border-top:1px solid #cbd5e1';
-    const describe=p=>p.name+' ('+p.club+(careerRequired?' · '+eventCareerText(p):'')+')';
+    const describe=p=>p.name+' ('+eventClubDisplay(p.club)+(careerRequired?' · '+eventCareerText(p):'')+')';
     eventPairNode('h4','1. 페어 정하기',ops);
     if(eventPairOpen(t))eventPairNode('p','접수 중에도 초안을 만들 수 있습니다. 예선 확정은 접수 마감 후 가능합니다.',ops);
     if(t.status==='finished'||entries.length<4){eventPairNode('p','예선을 만들려면 최소 4명이 신청해야 합니다. 종료된 대회는 다시 편성할 수 없습니다.',ops);return;}

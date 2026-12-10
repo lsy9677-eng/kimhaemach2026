@@ -17,7 +17,7 @@ function setup({admin=false,selected='',fail=false}={}){
   const body=new Node('body'),downloads=[],captures=[],requested=[];
   const t={id:'x',name:'테스트대회',divisions:['테린이부','개나리부']},G={tournaments:[t]};
   Object.defineProperty(G,'teams',{get(){throw Error('Do not read drawn pairs for entry export');}});
-  const players={'테린이부':[{name:'가상 신청자',club:'가상클럽',careerMonths:11},{name:'미편성 참가자',club:'다른클럽',careerMonths:20}],'개나리부':[{name:'다른 부서',club:'테니스클럽'}]};
+  const players={'테린이부':[{name:'가상 신청자',club:'장유 능동테니스 클럽',careerMonths:11},{name:'미편성 참가자',club:'다른클럽',careerMonths:20}],'개나리부':[{name:'다른 부서',club:'테니스클럽'}]};
   const ctx={G,AD:admin,ge:id=>({value:id==='regTS'?'x':selected}),dl:s=>s,document:{body,createElement(tag){const n=new Node(tag);if(tag==='a')n.click=()=>downloads.push(n.download);return n;}},
     getDocFromServer:async d=>{requested.push(d);if(fail&&d==='개나리부')throw Error('network');return {data:()=>({entries:players[d]})};},
     eventPairRef:(_id,div)=>div,eventPairIs:t=>!!t,eventPairManager:()=>admin,chooseRosterExportAudience:async v=>{assert.equal(v,true);return admin;},
@@ -38,7 +38,7 @@ test('team registration image saves current individuals including unpaired entra
   assert.deepEqual(requested,['테린이부','개나리부']);
   assert.match(downloads[0],/^개인접수명단_.*\.png$/);
   const nodes=captures[0].all(), text=nodes.map(n=>n.textContent);
-  for(const value of ['가상 신청자','미편성 참가자','다른 부서','소속','번호'])assert(text.includes(value),value);
+  for(const value of ['가상 신청자','미편성 참가자','다른 부서','소속','번호','능동'])assert(text.includes(value),value);
   assert(!text.includes('구력'));assert(!text.includes('11개월'));
   assert.match(nodes.find(n=>n.tag==='th').style.cssText,/background:#174d40;color:#fff/);
 });
@@ -51,9 +51,16 @@ test('selected-division admin PDF and Excel use the same current roster and show
   for(const value of ['구력','11개월','미편성 참가자'])assert(text.includes(value),value);
   assert(!text.includes('다른 부서'));
   assert.equal(downloads[1][1][0].join('/'),'부서/번호/이름/소속/구력');
-  assert.equal(downloads[1][1][1].join('/'),'테린이부/1/가상 신청자/가상/11개월');
+  assert.equal(downloads[1][1][1].join('/'),'테린이부/1/가상 신청자/능동/11개월');
 });
 test('failed server reads never generate stale or incomplete exports',async()=>{
   const {ctx,downloads,captures}=setup({fail:true});await ctx.saveRegListImage44();
   assert.equal(captures.length,0);assert.match(downloads[0],/개나리부 최신 접수 명단/);
+});
+
+test('Neungdong display alias is exact, without changing other clubs',()=>{
+  const {ctx}=setup();
+  for(const label of ['장유능동테니스클럽','장유 능동 테니스 클럽','장유능동테니스','능동테니스','능동'])assert.equal(ctx.eventClubDisplay(label),'능동');
+  assert.equal(ctx.eventClubDisplay('장유여성클럽'),'장유여성');
+  assert.equal(ctx.eventClubDisplay('능동테니스친목회'),'능동테니스친목회');
 });
