@@ -78,14 +78,68 @@ export function planEventPrelim({entries, pairs, groupSlots, preferred = 3, adva
   return {teams,groups,matches,advance,waiting:entries.filter(e=>!used.has(e.id))};
 }
 
+
+function shuffleEventDraw(items,rng){
+  const out=items.slice();
+  for(let i=out.length-1;i>0;i--){
+    const j=Math.floor(rng()*(i+1));
+    [out[i],out[j]]=[out[j],out[i]];
+  }
+  return out;
+}
+
+function planThreeGroupNine(entries,rng){
+  const groupIds=[...new Set(entries.map(e=>e.gn))];
+  if(entries.length!==9||groupIds.length!==3||groupIds.some(g=>[1,2,3].some(r=>!entries.some(e=>e.gn===g&&e.rk===r))))return null;
+  const find=(g,r)=>entries.find(e=>e.gn===g&&e.rk===r);
+  const [a,b,direct]=shuffleEventDraw(groupIds,rng);
+  // A and B play in. Only the winner of group C can face either without a rematch.
+  const directOpponent=shuffleEventDraw([a,b],rng)[0];
+  const otherWinner=directOpponent===a?b:a;
+  const runnerOpponent=shuffleEventDraw([a,b,direct].filter(g=>g!==otherWinner),rng)[0];
+  const remainingRunners=groupIds.filter(g=>g!==runnerOpponent);
+  const quarterfinals=shuffleEventDraw([
+    [find(directOpponent,1),find(direct,3)],
+    [find(otherWinner,1),find(runnerOpponent,2)],
+    remainingRunners.map(g=>find(g,2))
+  ],rng);
+  // Keep the same compact public outline: the play-in feeds the sixth 8강 slot.
+  quarterfinals.splice(2,0,[find(direct,1),[find(a,3),find(b,3)]]);
+  const matchSlots=quarterfinals.flat().map((value,id)=>{
+    // Existing downstream winner propagation expects all direct teams on the first side.
+    return Array.isArray(value)?{id,t1:value[0],t2:value[1],bye:false}:{id,t1:value,t2:null,bye:true};
+  });
+  return {n:16,matchSlots,playInMatches:[]};
+}
+
+function matchDifferentEventGroups(seeded, challengers){
+  // Find the maximum number of cross-group games for the chosen seed and bye structure.
+  const owner=Array(challengers.length).fill(-1);
+  const assigned=Array(seeded.length).fill(-1);
+  function place(i,seen){
+    for(let j=0;j<challengers.length;j++){
+      if(seen.has(j)||seeded[i].gn===challengers[j].gn)continue;
+      seen.add(j);
+      if(owner[j]===-1||place(owner[j],seen)){
+        owner[j]=i;assigned[i]=j;return true;
+      }
+    }
+    return false;
+  }
+  seeded.forEach((_,i)=>place(i,new Set()));
+  const remaining=challengers.filter((_,j)=>owner[j]===-1);
+  return assigned.map(j=>j===-1?remaining.shift():challengers[j]);
+}
+
 export function planEventMain(entries, rng = Math.random, {allowPlaceholders=false} = {}) {
   const actual=entries.filter(e=>!e.placeholder);
   const pending=entries.filter(e=>e.placeholder);
   const seedKeys=entries.map(e=>e.gn+':'+e.rk);
   if (entries.length < 2 || actual.some(e=>!Number.isInteger(e.ti)) ||
-      new Set(actual.map(e=>e.ti)).size!==actual.length ||
-      (pending.length>0 && (!allowPlaceholders || pending.some(e=>!e.nm || !Number.isInteger(e.gn)||e.gn<1||!Number.isInteger(e.rk)||e.rk<1) ||
-       new Set(seedKeys).size!==seedKeys.length))) throw new Error('본선 진출 자리가 중복되었거나 2자리 미만입니다.');
+      new Set(actual.map(e=>e.ti)).size!==actual.length || new Set(seedKeys).size!==seedKeys.length ||
+      (pending.length>0 && (!allowPlaceholders || pending.some(e=>!e.nm || !Number.isInteger(e.gn)||e.gn<1||!Number.isInteger(e.rk)||e.rk<1)))) throw new Error('본선 진출 자리가 중복되었거나 2자리 미만입니다.');
+  const seededNine=planThreeGroupNine(entries,rng);
+  if(seededNine)return seededNine;
   const n=2**Math.ceil(Math.log2(entries.length)), half=n/2;
   const deck=entries.map(e=>({...e,drawOrder:rng()})).sort((a,b)=>a.rk-b.rk||a.drawOrder-b.drawOrder);
   const slots=deck.slice(0,half).map(({drawOrder,...t1},i)=>({id:i,t1,t2:null,bye:true}));
@@ -93,13 +147,12 @@ export function planEventMain(entries, rng = Math.random, {allowPlaceholders=fal
   // Spread the highest seeds' byes across the bracket before matching the remaining seeds.
   let seedPositions=[0];
   for(let size=1;size<half;size*=2)seedPositions=seedPositions.flatMap(i=>[i,2*size-1-i]);
-  const onCourt=deck.slice(half).reverse();
-  for(let i=0;i<nonBye;i++){
-    const a=slots[half-nonBye+i].t1;
-    const other=onCourt.findIndex(e=>e.gn!==a.gn);
-    const {drawOrder,...t2}=onCourt.splice(Math.max(0,other),1)[0];
-    Object.assign(slots[half-nonBye+i],{t2,bye:false});
-  }
+  const playing=slots.slice(half-nonBye);
+  const opponents=matchDifferentEventGroups(playing.map(m=>m.t1),deck.slice(half).reverse());
+  playing.forEach((m,i)=>{
+    const {drawOrder,...t2}=opponents[i];
+    Object.assign(m,{t2,bye:false});
+  });
   const matchSlots=Array.from({length:half});
   slots.forEach((slot,i)=>{const index=seedPositions[i];matchSlots[index]={...slot,id:index};});
   return {n,matchSlots,playInMatches:[]};

@@ -1,4 +1,4 @@
-import { EVENT_PAIR_DRAW, isEventPairDraw, eventDivisionId, isBeginnerEventDivision, buildEventEntry, eventPrelimSizes, randomEventPairs, planEventPrelim, planEventMain, formatCareerMonths, careerMonthsForPairing, makeEventGroupSlots } from './event-pair-draw.js?v=4';
+import { EVENT_PAIR_DRAW, isEventPairDraw, eventDivisionId, isBeginnerEventDivision, buildEventEntry, eventPrelimSizes, randomEventPairs, planEventPrelim, planEventMain, formatCareerMonths, careerMonthsForPairing, makeEventGroupSlots } from './event-pair-draw.js?v=5';
 import{outputPaperDimensions,planOutputCards}from'./output-paper.js';
 import{prioritizeSameClubMatches,sameClubMatch}from'./round-robin-order.js';
 import{mergeCompetitionSettings}from'./competition-settings.js';
