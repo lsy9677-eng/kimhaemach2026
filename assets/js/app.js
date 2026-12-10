@@ -10013,6 +10013,52 @@ function eventPairField(parent,label){
   i.className='form-input';i.type='text';i.required=true;i.maxLength=label==='이름'?30:40;
   return i;
 }
+function eventPairHasResetDraw(draw,state){
+  return !!draw && !draw.eventPairDraw && !draw.eventPairConfirmedAt &&
+    (!draw.groups || (Array.isArray(draw.groups)&&!draw.groups.length)) &&
+    Number.isFinite(Date.parse(draw.drawResetAt)) &&
+    (!state?.finalizedAt || Date.parse(draw.drawResetAt)>=Date.parse(state.finalizedAt));
+}
+async function resetEventPairDivision(key,{repairOnly=false}={}){
+  const {tid,div}=_k2td(key), initial=G.tournaments.find(t=>t.id===tid);
+  if(!eventPairManager(initial))throw Error('이벤트 대진을 초기화할 관리자 권한이 필요합니다.');
+  if(usesGuideAuthentication('organizer')&&!await authenticateGuideUpload('organizer'))throw Error('운영자 Google 로그인이 필요합니다.');
+  const tr=doc(db,'tournaments',tid),ref=eventPairRef(tid,div),dr=doc(db,'draws',key);
+  const initialDraw=(await getDocFromServer(dr)).data();
+  const snapshots=await Promise.all(['registrations','matches'].map(c=>getDocsFromServer(query(collection(db,c),where('tournamentId','==',tid)))));
+  const pairRefs=snapshots[0].docs.filter(d=>d.data().division===div);
+  const matchRefs=snapshots[1].docs.filter(d=>d.data().division===div);
+  if(repairOnly&&matchRefs.length)throw Error('남아 있는 경기가 있어 자동으로 명단 잠금을 해제하지 않았습니다.');
+  let nextDraw;
+  await runTransaction(db,async tx=>{
+    const [tour,roster,draw,...records]=await Promise.all([tr,ref,dr,...pairRefs.map(d=>d.ref),...matchRefs.map(d=>d.ref)].map(r=>tx.get(r)));
+    const t=tour.data(),state=roster.data(),old=draw.data();
+    if(eventRosterSignature([old??null])!==eventRosterSignature([initialDraw??null]))throw Error('초기화 중 대진이 변경됐습니다. 다시 확인해 주세요.');
+    if(!eventPairManager(t)||!t.divisions?.includes(div)||t.status==='finished')throw Error('마감된 대회이거나 이벤트 운영자 권한이 없습니다.');
+    if(!state?.finalizedAt||!Array.isArray(state.entries))throw Error('예선이 확정된 명단을 찾지 못했습니다. 화면을 새로고침해 주세요.');
+    if(repairOnly&&!eventPairHasResetDraw(old,state))throw Error('기존 예선·본선이 초기화된 상태가 아닙니다.');
+    if(!repairOnly&&!eventPairHasResetDraw(old,state)&&old?.eventPairConfirmedAt!==state.finalizedAt)throw Error('명단과 대진의 확정 상태가 일치하지 않습니다.');
+    if(records.some((snap,i)=>snap.exists()&&(snap.data().tournamentId!==tid||snap.data().division!==div||(i<pairRefs.length&&snap.data().tournamentType!==EVENT_PAIR_DRAW))))throw Error('이벤트에서 생성하지 않은 팀이나 다른 부서 기록이 있어 중단했습니다.');
+    const liveMatchIds=records.slice(pairRefs.length).filter(x=>x.exists()).map(x=>x.id);
+    const resetAt=new Date().toISOString();
+    nextDraw={tournamentId:tid,division:div,drawResetAt:resetAt,mainDrawResetAt:resetAt,eventResetFinalizedAt:state.finalizedAt};
+    if(typeof old?.mainSeedRaw==='string')nextDraw.mainSeedRaw=old.mainSeedRaw;
+    if(old?.mainSeedMap&&typeof old.mainSeedMap==='object')nextDraw.mainSeedMap=old.mainSeedMap;
+    if(records.length>380)throw Error('일괄 저장 한도를 초과해 초기화를 중단했습니다.');
+    await stageMatchRecoveryPoints(tx,key,[],liveMatchIds,nextDraw);
+    records.filter(x=>x.exists()).forEach(x=>tx.delete(x.ref));
+    tx.set(dr,nextDraw);
+    tx.update(ref,{finalizedAt:deleteField(),waiting:deleteField()});
+    pastArchiveMutation(tx,tid);
+  });
+  G.matches[key]=[];G.teams[key]=[];G.draws[key]=nextDraw;
+  G._regIdsByKey ||= {};G._matchIdsByKey ||= {};
+  G._regIdsByKey[key]=[];G._matchIdsByKey[key]=[];
+  if(G.mainMatches)delete G.mainMatches[key];
+  eventPairDrafts.delete(tid+'|'+div);
+  pastArchiveLocalInvalidation(tid);
+  try{cacheTournamentBundleFromMemory(tid);}catch(e){}
+}
 function eventPairRosterEditable(t,state){return !!state&&eventPairManager(t)&&t.status!=='finished'&&!state.finalizedAt;}
 function renderEventPairRegistration(box,t){
   const key=t.id+'|'+(ge('regDS')?.value||'');
@@ -10047,6 +10093,18 @@ function renderEventPairRegistration(box,t){
       eventPairNode('h4','참가자 관리 · 관리자 전용',roster);
       if(!editable)eventPairNode('p',state.finalizedAt?'예선 대진이 이미 확정되어 명단을 변경할 수 없습니다.':'대회가 종료되어 명단을 변경할 수 없습니다.',roster);
       else if(!eventPairOpen(t))eventPairNode('p','신규 접수는 마감됐습니다. 관리자는 아래 명단에서 참가 정보를 수정하거나 삭제할 수 있습니다.',roster);
+      if(state.finalizedAt&&t.status!=='finished'){
+        const drawSnap=await getDocFromServer(doc(db,'draws',tid+'_'+div)).catch(()=>null);
+        if(panel.isConnected&&eventPairHasResetDraw(drawSnap?.data(),state)){
+          eventPairButton('초기화 후 명단 잠금 해제',roster,async()=>{
+            if(busy||!eventPairManager(t)||!confirm('이미 초기화한 부서의 편성 상태를 정리할까요? 개인 신청 명단과 접수 상태는 그대로 두고, 이전 추첨에서 남은 페어만 정리합니다.'))return;
+            busy=true;
+            try{await resetEventPairDivision(tid+'_'+div,{repairOnly:true});await loadEntries('초기화를 완료했습니다.');}
+            catch(e){status.textContent='초기화를 완료하지 못했습니다. '+e.message;}
+            finally{busy=false;}
+          });
+        }
+      }
       renderEventEntryRoster(roster,entries,editable?showRosterEdit:null);
     }
     if(state.finalizedAt){
@@ -10347,7 +10405,7 @@ async function commitEventPairPrelim({t,div,entries,plan,preferred}){
     const [tourSnap,entrySnap,drawSnap]=await Promise.all([tx.get(tr),tx.get(ref),tx.get(drawRef)]);
     const current=tourSnap.data(),state=entrySnap.data();
     if(!eventPairIs(current)||!current.divisions?.includes(div)||current.status==='finished'||eventPairOpen(current))throw Error('접수가 마감된 이벤트에서만 확정할 수 있습니다.');
-    if(state?.finalizedAt||drawSnap.exists())throw Error('이미 확정된 대진이 있습니다.');
+    if(state?.finalizedAt||(drawSnap.exists()&&!eventPairHasResetDraw(drawSnap.data(),state)))throw Error('이미 확정된 대진이 있습니다.');
     if(eventRosterSignature(state?.entries||[])!==eventRosterSignature(entries))throw Error('신청 명단이 실제로 바뀌었습니다. 편성 창을 다시 열고 최신 명단을 확인해 주세요.');
     regRefs.forEach((r,i)=>tx.set(r,teams[i]));
     matchRefs.forEach((r,i)=>tx.set(r,{...plan.matches[i],tournamentId:tid,division:div,createdAt:now,updatedAt:now}));
@@ -11798,6 +11856,7 @@ async function resetDivisionDrawState(key){
   divisionDrawResetBusy.add(key);
   const {tid,div}=_k2td(key),before=G.matches[key],beforeDraw=G.draws[key];
   try{
+    if(isEventPairMatch(key)){await resetEventPairDivision(key);return;}
     // 메모리에 없는 경기까지 서버에서 확인한 뒤 같은 배치로 대진과 추첨을 초기화한다.
     const snapshot=await getDocsFromServer(query(collection(db,'matches'),where('tournamentId','==',tid)));
     const records=snapshot.docs.map(d=>({...d.data(),_id:d.id})).filter(m=>String(m.division||'')===div);
@@ -11832,7 +11891,7 @@ async function resetPrelimDrawOnly(key){
 
 - 예선 대진표/예선 경기/예선 결과/오더를 모두 초기화
 - 본선 대진표/본선 경기/본선 결과도 함께 제거
-- 팀 등록은 유지
+- ${isEventPairMatch(key)?'개인 신청 명단은 유지, 추첨된 페어는 초기화':'팀 등록은 유지'}
 - 관리자 저장 시드는 유지
 
 추첨 전 상태로 완전히 되돌릴까요?`)) return;
@@ -11892,7 +11951,7 @@ async function resetDrawOnly(key){
 
 - 예선 대진표/예선 경기/예선 결과/오더 삭제
 - 본선 대진표/본선 경기/본선 결과 삭제
-- 팀 등록은 유지
+- ${isEventPairMatch(key)?'개인 신청 명단은 유지, 추첨된 페어는 초기화':'팀 등록은 유지'}
 - 관리자 저장 시드는 유지
 
 예선 추첨 전 상태로 완전히 되돌릴까요?`)) return;
