@@ -13365,6 +13365,7 @@ function renderBracketHTMLForDiv(tid,div,isAll){
     const filteredMainMs=mMs.filter(m=>isMainMatchVisibleByFilter(key,m) && isMatchVisibleByCourtFilter(key,m));
     const hasMainOpFilter=(getDisplayMainBlockFilters(key).length>0);
     html+=`<div id="${mainToggleId}" style="display:${mainCollapsed?'none':'block'}">`;
+    if(canManageBracket()&&eventPairIs(t)&&!String(div).includes('개나리')&&compactNineTeamView(key,mMs,false)) html+='<div style="margin:4px 0 8px;padding:8px;background:#eef6ff;border-radius:8px;color:#1e3a8a">직행 칸이나 진출전 양쪽을 누르면 두 자리를 서로 바꿀 수 있습니다.</div>';
     if(canManageBracket()&&!(eventPairIs(t)&&!String(div).includes('개나리')&&compactNineTeamView(key,mMs,false))) html+=`<div style="margin:4px 0 8px;padding:8px 10px;border-radius:10px;background:#eef6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:.75rem;font-weight:800">📱 수기 추첨 결과 입력: 피라미드 맨 아래 <b>팀 박스를 누르면</b> 팀 · 부전승 · 빈 슬롯을 바로 선택할 수 있습니다.</div>`;
     html+= `<div id="mainStage_${tid}_${div}">`+(filteredMainMs.length?renderActualMainPyramidForDiv(tid,div):`<div style="padding:14px 12px;border:1px dashed #bfdbfe;border-radius:12px;background:#fff;font-size:.82rem;color:var(--text2)">선택한 본선 구간에 표시할 대진이 없습니다.</div>`)+`</div>`;
     html+=`</div>`;
@@ -14096,9 +14097,9 @@ function renderEventUnpublishedMainOutline(tid,div,withTitle=true,print=false){
   </section>`;
 }
 function renderCombinedMainBracket(tid,div,t,draw,cfg,roster,share=false){
-  return renderActualMainPyramidForDiv(tid,div,false,roster,share,!share&&eventPairIs(t)&&String(div).normalize('NFC').includes('개나리'));
+  return renderActualMainPyramidForDiv(tid,div,false,roster,share,!share&&eventPairIs(t));
 }
-function renderEventMainPyramid(tid,div,t,draw,cfg,interactive=false,roster=null,share=false,print=false,blank=false){
+function renderEventMainPyramid(tid,div,t,draw,cfg,interactive=false,roster=null,share=false,print=false,blank=false,slotTools=false){
   if(!eventPairIs(t))return '';
   const key=tid+'_'+div, records=G.matches?.[key]||[];
   const main=records.filter(isMainPyramidMatch);
@@ -14118,7 +14119,7 @@ function renderEventMainPyramid(tid,div,t,draw,cfg,interactive=false,roster=null
   if(!gaenari&&!records.some(m=>m.phase==='playin')){
     const matches=preview?buildMainMatches(preview.matchSlots,preview.n).map(m=>({...m,source1Label:'',source2Label:''})):main;
     const view=compactNineTeamView(key,matches,!!preview);
-    if(view)return '<div data-bv-compact-main="1">'+outputBottomUpTreeHtml(tid,div,blank,interactive&&!preview,view,roster,share,print)+'</div>';
+    if(view)return '<div data-bv-compact-main="1">'+outputBottomUpTreeHtml(tid,div,blank,interactive&&!preview,view,roster,share,print,slotTools&&!preview)+'</div>';
   }
   return '';
 }
@@ -14130,7 +14131,7 @@ function compactNineTeamView(key,matches,preview){
   }))return null;
   const first=matches.filter(m=>Number(m.round)===0).sort((a,b)=>Number(a.slot)-Number(b.slot));
   if(first.filter(m=>m.bye===true).length!==7||matches.some(m=>Number(m.round)>0&&m.bye))return null;
-  const side=(m,i)=>({name:m['t'+i]==null?'미정':outputTeamName(key,m['t'+i]),team:m['t'+i]??null,sourceLabel:String(m['source'+i+'Label']||'').trim()});
+  const side=(m,i)=>({name:m['t'+i]==null?'미정':outputTeamName(key,m['t'+i]),team:m['t'+i]??null,sourceLabel:String(m['source'+i+'Label']||'').trim(),matchId:String(m.id||m._id||''),side:i});
   let play;
   const entrants=first.map((m,i)=>{
     if(m.bye){
@@ -18932,7 +18933,7 @@ function ensurePyramidQuickEditModal(){
     <div class="modal-header" style="background:#0f1e3a"><h3>✍️ 본선 자리 입력</h3><button class="modal-close" onclick="cm('mPyramidQuickEdit')">✕</button></div>
     <div class="modal-body" style="padding:16px">
       <div id="pqeSlotLabel" style="font-size:.78rem;font-weight:900;color:#1e3a8a;margin-bottom:8px"></div>
-      <div style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #dbe4f0;font-size:.74rem;color:#475569;line-height:1.5;margin-bottom:12px">수기로 뽑힌 결과 그대로 선택하세요. 이미 다른 자리에 있는 팀을 고르면 그 자리는 자동으로 비워집니다.</div>
+      <div id="pqeHelp" style="padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #dbe4f0;font-size:.74rem;color:#475569;line-height:1.5;margin-bottom:12px">수기로 뽑힌 결과 그대로 선택하세요. 이미 다른 자리에 있는 팀을 고르면 그 자리는 자동으로 비워집니다.</div>
       <select id="pqeSelect" class="form-select" style="width:100%;min-height:48px;font-size:1rem;font-weight:800"></select>
     </div>
     <div class="modal-footer" style="display:grid;grid-template-columns:1fr 1.25fr;gap:8px">
@@ -18942,9 +18943,95 @@ function ensurePyramidQuickEditModal(){
   </div>`;
   document.body.appendChild(wrap);
 }
+function compactNineEditableSources(key,matches){
+  const view=compactNineTeamView(key,matches,false);
+  if(!view)return null;
+  const direct=view.entrants.filter(e=>e.matchId&&e.side).map(e=>({...e,qualifying:false}));
+  const slots=[...direct,...view.play.sides.map(e=>({...e,qualifying:true}))];
+  for(const e of slots){
+    const m=matches.find(x=>String(x.id||x._id||'')===e.matchId);
+    e.sourceLabel=String(m?.['source'+e.side+'Label']||'').trim();
+    e.ref=e.matchId+':'+e.side;
+  }
+  const rankLabels=slots.map(e=>e.sourceLabel.match(/^([1-3])조\s*([1-3])위$/)?.slice(1).join(':'));
+  if(slots.length!==9||new Set(slots.map(e=>e.ref)).size!==9||rankLabels.some(x=>!x)||new Set(rankLabels).size!==9)return null;
+  return slots;
+}
+function compactNineCanSwap(a,b){
+  if(!a||!b)return false;
+  return (!a.qualifying||/3위$/.test(b.sourceLabel))&&(!b.qualifying||/3위$/.test(a.sourceLabel));
+}
+function compactNineHasResult(key,matches){
+  return matches.some(m=>!m.bye&&(m.winner!=null||m.simpleResult?.confirmed||getMatchResultState(key,m).started||getMatchResultState(key,m).done));
+}
+function compactNineSwapChanges(key,matches,from,to){
+  const slots=compactNineEditableSources(key,matches);
+  const a=slots?.find(e=>e.ref===from),b=slots?.find(e=>e.ref===to);
+  if(!compactNineCanSwap(a,b)||a.ref===b.ref||compactNineHasResult(key,matches))return null;
+  const map=new Map(matches.map(m=>[String(m.id||m._id||''),m])),updates=new Map();
+  const put=(m,patch)=>{const id=String(m.id||m._id||'');updates.set(id,{...updates.get(id),...patch});};
+  for(const [dest,src] of [[a,b],[b,a]]){
+    const m=map.get(dest.matchId),other=map.get(src.matchId);
+    put(m,{['t'+dest.side]:src.team,['source'+dest.side+'Label']:src.sourceLabel,['t'+dest.side+'Seed']:other['t'+src.side+'Seed']??null});
+    if(m.bye){
+      put(m,{winner:src.team});
+      const next=matches.find(x=>Number(x.round)===1&&Number(x.slot)===Math.floor(Number(m.slot)/2));
+      if(!next)return null;
+      put(next,{[Number(m.slot)%2?'t2':'t1']:src.team});
+    }
+  }
+  return {updates,a,b};
+}
+function openCompactNinePyramidEdit(key,mid,side){
+  if(!AD)return;
+  const {tid,div}=_k2td(key),t=G.tournaments.find(x=>x.id===tid);
+  if(!eventPairIs(t)||t.status==='finished')return;
+  const matches=(G.matches[key]||[]).filter(isMainPyramidMatch),slots=compactNineEditableSources(key,matches);
+  const current=slots?.find(e=>e.ref===String(mid)+':'+Number(side));
+  if(!current){toast('저장된 조·순위 자리를 찾을 수 없습니다. 새로고침 후 다시 확인해 주세요.','info');return;}
+  if(compactNineHasResult(key,matches)){toast('본선 결과가 입력되어 자리를 바꿀 수 없습니다.','info');return;}
+  ensurePyramidQuickEditModal();
+  const candidates=slots.filter(e=>e.ref!==current.ref&&compactNineCanSwap(current,e));
+  PQE={key,compact:true,from:current.ref,signature:JSON.stringify(slots.map(e=>[e.ref,e.sourceLabel,e.team]))};
+  ge('pqeSlotLabel').textContent=(current.qualifying?'진출전':'8강 직행')+' · '+current.sourceLabel;
+  ge('pqeHelp').textContent='교환할 조·순위를 선택하세요. 두 자리만 서로 바뀌고 진출전에는 3위 팀만 들어갑니다.';
+  ge('pqeSelect').innerHTML='<option value="">교환할 자리 선택</option>'+candidates.map(e=>'<option value="'+outputEsc(e.ref)+'">'+outputEsc((e.qualifying?'진출전 · ':'8강 직행 · ')+e.sourceLabel+(e.team!=null?' · '+e.name:''))+'</option>').join('');
+  om('mPyramidQuickEdit');
+}
+async function saveCompactNinePyramidEdit(draft){
+  const {key,from,signature}=draft,{tid,div}=_k2td(key),t=G.tournaments.find(x=>x.id===tid),to=ge('pqeSelect')?.value;
+  if(!AD||!eventPairIs(t)||t.status==='finished'||!to)return;
+  if(draft.busy)return;draft.busy=true;sl(true);
+  let saved=false;
+  try{
+    if(!await confirmEventOrganizer())return;
+    const rows=(G.matches[key]||[]).filter(isMainPyramidMatch);
+    if(rows.length!==15||rows.some(m=>!m._id))throw Error('본선 정보를 새로고침해 주세요.');
+    const refs=rows.map(m=>doc(db,'matches',m._id)),tourRef=doc(db,'tournaments',tid);
+    await runTransaction(db,async tx=>{
+      const [tour,...snapshots]=await Promise.all([tx.get(tourRef),...refs.map(ref=>tx.get(ref))]);
+      const active=tour.data();
+      if(!eventPairIs(active)||active.status==='finished'||!active.divisions?.includes(div))throw Error('수정할 수 있는 대회가 아닙니다.');
+      const latest=snapshots.map((snap,i)=>({...snap.data(),_id:rows[i]._id}));
+      if(latest.some(m=>m.tournamentId!==tid||m.division!==div)||JSON.stringify(compactNineEditableSources(key,latest)?.map(e=>[e.ref,e.sourceLabel,e.team]))!==signature)throw Error('본선 자리가 바뀌었습니다. 새로고침 후 다시 시도해 주세요.');
+      const change=compactNineSwapChanges(key,latest,from,to);
+      if(!change)throw Error('경기 결과가 입력됐거나 교환할 수 없는 자리입니다.');
+      const stamp=new Date().toISOString();
+      latest.forEach((m,i)=>{const update=change.updates.get(String(m.id||m._id));if(update)tx.update(refs[i],{...update,updatedAt:stamp});});
+      tx.update(tourRef,{pastArchive:null,pastArchiveRevision:increment(1)});
+    });
+    saved=true;pastArchiveLocalInvalidation(tid);cm('mPyramidQuickEdit');
+    await fetchTournamentBundle(tid,{force:true,bypassPastArchive:true});
+    renderBracket();
+    if(BV?.tid===tid&&ge('mBVBody')?.closest('.modal-overlay')?.classList.contains('open'))renderBracketView(tid,BV.div);
+    toast('본선 두 자리를 교환했습니다.','success');
+  }catch(e){toast(saved?'자리는 저장됐습니다. 대진표를 새로고침해 주세요.':'자리 교환 실패: '+e.message,'error');}
+  finally{draft.busy=false;sl(false);}
+}
 function openPyramidSlotQuickEdit(key,mid,side){
   if(!(AD||OP)){ toast('관리자 또는 진행자만 본선 자리를 수정할 수 있습니다','error'); return; }
   const list=G.matches?.[key]||[], m=list.find(x=>String(x.id||x._id||'')===String(mid));
+  if(isEventPairMatch(key)&&compactNineTeamView(key,list.filter(isMainPyramidMatch),false)){openCompactNinePyramidEdit(key,mid,side);return;}
   if(!m){ toast('경기 정보를 찾을 수 없습니다','error'); return; }
   const firstRound=Math.min(...list.filter(x=>x.phase==='main').map(x=>Number(x.round||0)));
   if(Number(m.round||0)!==firstRound){ toast('맨 아래 본선 자리만 직접 수정할 수 있습니다','error'); return; }
@@ -18959,6 +19046,7 @@ function openPyramidSlotQuickEdit(key,mid,side){
   }
   ensurePyramidQuickEditModal();
   PQE={key,mid:String(mid),side:Number(side)===2?2:1};
+  ge('pqeHelp').textContent='수기로 뽑힌 결과 그대로 선택하세요. 이미 다른 자리에 있는 팀을 고르면 그 자리는 자동으로 비워집니다.';
   const teams=G.teams?.[key]||[];
   const current=PQE.side===1?m.t1:m.t2;
   const roundNo=Math.floor(Number(m.slot||0))+1;
@@ -18973,6 +19061,7 @@ function openPyramidSlotQuickEdit(key,mid,side){
 function pyramidDisplayNameForQuickEdit(name){ return String(name||'').replace(/-([A-C])$/i,'$1'); }
 async function savePyramidSlotQuickEdit(){
   if(!(AD||OP)){ toast('수정 권한이 없습니다','error'); return; }
+  if(PQE?.compact)return saveCompactNinePyramidEdit(PQE);
   const {key,mid,side}=PQE||{}; if(!key||!mid)return;
   const all=G.matches?.[key]||[], main=all.filter(x=>x.phase==='main');
   const m=main.find(x=>String(x.id||x._id||'')===String(mid)); if(!m)return;
@@ -30436,9 +30525,9 @@ function outputBottomUpTreeHtml(tid,div,blank=false,interactive=false,view=null,
     const nameLen=Array.from(pyramidDisplayTeamName(e.name)).length;
     const teamFont=nameLen<=3?(n>=32?14:18):nameLen<=5?(n>=32?11.5:14.5):(n>=32?9.2:11.5);
     const maxReadableFont=Math.max(18,Math.min(24,bw-2));
-    const quickEditable=(interactive||slotTools)&&!blank&&!share&&!print&&(AD||OP)&&e.matchId&&e.side;
+    const quickEditable=(interactive||slotTools)&&!blank&&!share&&!print&&(view?AD:AD||OP)&&e.matchId&&e.side;
     const qClick=quickEditable?`onclick="event.stopPropagation();openPyramidSlotQuickEdit('${outputEsc(key)}','${outputEsc(e.matchId)}',${Number(e.side)})"`:'';
-    const qTitle=quickEditable?'type="button" title="눌러서 팀/부전승 선택"':'';
+    const qTitle=quickEditable?(view?'type="button" title="8강 직행 자리 교환"':'type="button" title="눌러서 팀/부전승 선택"'):'';
     const slotTag=quickEditable?'button':'div';
     const editBadge=quickEditable?`<div style="position:absolute;right:-5px;bottom:-5px;z-index:8;width:17px;height:17px;border-radius:50%;background:#1565c0;color:#fff;border:2px solid #fff;box-shadow:0 1px 4px rgba(15,35,65,.25);display:flex;align-items:center;justify-content:center;font-size:8px;line-height:1">✎</div>`:'';
     return `<${slotTag} data-pyramid-team-key="${outputEsc(key)}" data-pyramid-team-index="${e.team==null?'':Number(e.team)}" ${qClick} ${qTitle} style="position:absolute;left:${xx}px;top:${baseY+4}px;transform:translateX(-50%);width:${bw}px;height:${slotHeight}px;${pairSlots?'box-sizing:border-box;':''}border:${quickEditable?'2px':'1px'} solid ${quickEditable?'#6b9ddd':border};background:${bg};border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:visible;padding:0 1px 3px;cursor:${quickEditable?'pointer':'default'};box-shadow:${quickEditable?'0 3px 8px rgba(21,101,192,.12)':'none'};touch-action:manipulation;appearance:none;font-family:inherit">
@@ -30496,7 +30585,8 @@ function outputBottomUpTreeHtml(tid,div,blank=false,interactive=false,view=null,
     const p=view.play, target=x(p.index), cardW=compact?352:286, cardTop=baseY+slotHeight+(compact?19:36);
     const middle=Math.max(cardW/2+6,Math.min(width-cardW/2-6,target));
     paths+=`<path d="M ${target} ${baseY+slotHeight+3} V ${cardTop-13} H ${middle} V ${cardTop}" fill="none" stroke="${p.winner!=null?BLUE:'#94723c'}" stroke-width="2"/>`;
-    const team=p.sides.map(e=>`<div style="overflow-wrap:anywhere;font-weight:850">${!view.preview&&e.team!=null&&roster?pairNames(e).map(n=>`<div>${outputEsc(n)}${pairClubHtml(n,e)}</div>`).join(''):print?outputPrintQualifyingSide(view.preview?'':e.sourceLabel,e.team==null?'':e.name):outputEsc(view.preview?'팀 미정':e.team==null?e.sourceLabel||'팀 미정':e.name)}</div>`).join('<span style="color:#64748b">vs</span>');
+    const playEdit=(interactive||slotTools)&&AD&&!view.preview&&!share&&!print&&!blank;
+    const team=p.sides.map(e=>playEdit?`<button type="button" data-compact-play-edit="1" title="진출전 자리 교환" class="btn btn-outline" style="font-size:inherit;padding:4px;min-width:0" onclick="event.stopPropagation();openPyramidSlotQuickEdit('${outputEsc(key)}','${outputEsc(e.matchId)}',${e.side})">${outputEsc(e.team==null?e.sourceLabel||'미정':e.name)} ✎</button>`:`<div style="overflow-wrap:anywhere;font-weight:850">${!view.preview&&e.team!=null&&roster?pairNames(e).map(n=>`<div>${outputEsc(n)}${pairClubHtml(n,e)}</div>`).join(''):print?outputPrintQualifyingSide(view.preview?'':e.sourceLabel,e.team==null?'':e.name):outputEsc(view.preview?'팀 미정':e.team==null?e.sourceLabel||'팀 미정':e.name)}</div>`).join('<span style="color:#64748b">vs</span>');
     const m=p.match, mid=String(m.id||m._id||'');
     const control=interactive&&mid&&m.t1!=null&&m.t2!=null?`<button type="button" data-pyramid-op="1" class="btn btn-outline" style="margin-top:5px;padding:3px 10px;font-size:.72rem" onclick="event.stopPropagation();openPyramidMatchAction('${outputEsc(key)}','${outputEsc(mid)}',${Number(m.round)},${Number(m.slot)})">${p.winner!=null?'결과 확인':'경기 결과'}</button>`:'';
     playCard=`<div class="bv-playin-card" style="position:absolute;left:${middle}px;top:${cardTop}px;transform:translateX(-50%);width:${cardW}px;box-sizing:border-box;padding:7px 8px;background:#fff7e6;border:1px solid #c69649;border-radius:8px;text-align:center;color:#302517"><strong style="display:block;margin-bottom:4px;font-size:13px">진출전${!blank&&p.score?' · '+outputEsc(p.score):''}</strong><div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center;font-size:12px">${team}</div>${control}</div>`;
@@ -30564,7 +30654,7 @@ function renderActualMainPyramidForDiv(tid,div,showSaveButton=true,roster=null,s
   if(!bracketPhasePublished(tid,'main'))return bracketPublicationNotice('main');
   if(!share)setTimeout(()=>{ try{ initMobileBracketHorizontalScroll(document); }catch(e){} },0);
   const key=tid+'_'+div, allMs=G.matches?.[key]||[],draw=G.draws?.[key]||{};
-  const eventTree=renderEventMainPyramid(tid,div,t,draw,cfg,showSaveButton,roster,share);
+  const eventTree=renderEventMainPyramid(tid,div,t,draw,cfg,showSaveButton,roster,share,false,false,slotTools);
   const ms=allMs.filter(m=>m.phase==='main'||m.phase==='knockout'||m.stage==='main'||m.stage==='knockout'||(m.round!=null&&m.group==null));
   if(!ms.length&&!eventTree)return draw.groups?.length?`<div class="actual-main-pyramid"><div class="mobile-bracket-hscroll" style="overflow-x:auto;overflow-y:hidden;touch-action:pan-y">${outputPreDrawPyramidSkeleton(tid,div,null,share)}</div></div>`:'';
   const slotSetup=slotTools&&!share&&!ms.length&&AD&&draw.eventPairDraw&&!draw.mainPlan&&draw.groups?.length&&t?.status!=='finished';

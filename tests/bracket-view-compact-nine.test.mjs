@@ -15,7 +15,7 @@ function setup(){
     bracketViewCareerName:String,eventClubDisplay:v=>v.replace(/클럽/g,''),getThirdPlaceModeByKey:()=>null,outputHeader:()=>'<h1>장유여성대회</h1>',outputResolveDivision:(t,d)=>d,bracketPhasePublished:()=>true,isEventPairMatch:()=>true,
     outputPreDrawMainSize:()=>8,computeMainBracketSpec:()=>({}),setTimeout:()=>{}};
   vm.createContext(c);
-  vm.runInContext(pick('renderCombinedMainBracket','function renderCombinedBracketSection(')+pick('buildMainMatches','// ─── 수동 수정')+pick('outputEventMainPrint','function outputMainTableHtml(')+pick('outputBottomUpTreeHtml','function outputMainTreeHtml(')+pick('renderActualMainPyramidForDiv',"if(document.readyState==='loading')"),c);
+  vm.runInContext(pick('renderCombinedMainBracket','function renderCombinedBracketSection(')+pick('buildMainMatches','// ─── 수동 수정')+pick('compactNineEditableSources','function openCompactNinePyramidEdit(')+pick('outputEventMainPrint','function outputMainTableHtml(')+pick('outputBottomUpTreeHtml','function outputMainTreeHtml(')+pick('renderActualMainPyramidForDiv',"if(document.readyState==='loading')"),c);
   return {c,entries,t:c.G.tournaments[0],draw:{groups:[{teams:[0,1,2]}]}};
 }
 test('nine event teams: one play-in feeds the actual quarterfinal side, seven other slots are direct',()=>{
@@ -120,4 +120,39 @@ test('Gaenari saved first-round boxes are keyboard-clickable in both live bracke
  assert.doesNotMatch(c.renderCombinedMainBracket('t','개나리부',t,c.G.draws[key],{},null,true),/openPyramidSlotQuickEdit/);
  c.AD=false;
  assert.doesNotMatch(c.renderCombinedMainBracket('t','개나리부',t,c.G.draws[key],{}),/openPyramidSlotQuickEdit/);
+});
+
+test('beginner compact bracket exposes seven direct and two qualifying edits, but not the automatic winner slot',()=>{
+ const {c,entries,draw}=setup(),key='t_테린이부',t=c.G.tournaments[0];
+ c.G.draws[key]=draw;
+ const qualifiers=entries.map((e,i)=>({...e,gn:Math.floor(i/3)+1,rk:i%3+1,nm:(Math.floor(i/3)+1)+'조 '+(i%3+1)+'위'}));
+ const plan=planEventMain(qualifiers,()=>0.5);
+ const matches=c.G.matches[key]=c.buildMainMatches(plan.matchSlots,plan.n);
+ const slots=c.compactNineEditableSources(key,matches);
+ assert.equal(slots.length,9);
+ for(const html of [c.renderActualMainPyramidForDiv('t','테린이부'),c.renderCombinedMainBracket('t','테린이부',t,draw,{})]){
+   assert.equal((html.match(/<button data-pyramid-team-key=/g)||[]).length,7);
+   assert.equal((html.match(/data-compact-play-edit=/g)||[]).length,2);
+ }
+ assert.doesNotMatch(c.outputEventMainPrint('t','테린이부',t,false),/openPyramidSlotQuickEdit/);
+ c.AD=false;
+ assert.doesNotMatch(c.renderCombinedMainBracket('t','테린이부',t,draw,{}),/openPyramidSlotQuickEdit/);
+});
+test('swapping direct and qualifying third-place seeds preserves uniqueness, round topology and scored matches',()=>{
+ const {c,entries}=setup(),key='t_테린이부';
+ const qualifiers=entries.map((e,i)=>({...e,gn:Math.floor(i/3)+1,rk:i%3+1,nm:(Math.floor(i/3)+1)+'조 '+(i%3+1)+'위'}));
+ const plan=planEventMain(qualifiers,()=>0.5);
+ const matches=c.buildMainMatches(plan.matchSlots,plan.n);
+ const slots=c.compactNineEditableSources(key,matches),a=slots.find(e=>e.qualifying),b=slots.find(e=>!e.qualifying&&e.sourceLabel.endsWith('3위'));
+ const other=slots.find(e=>e.sourceLabel.endsWith('1위'));
+ const change=c.compactNineSwapChanges(key,matches,a.ref,b.ref);
+ assert.ok(change);assert.equal(change.updates.get(a.matchId)['t'+a.side],b.team);
+ assert.equal(change.updates.get(b.matchId).winner,a.team);
+ assert.equal(change.updates.size,3);
+ const updated=matches.map(m=>({...m,...change.updates.get(m.id)}));
+ assert.equal(c.compactNineEditableSources(key,updated).length,9);
+ assert.equal(updated.filter(m=>m.bye).length,7);
+ assert.equal(c.compactNineSwapChanges(key,matches,a.ref,other.ref),null);
+ const play=matches.find(m=>m.id===a.matchId);play.winner=a.team;
+ assert.equal(c.compactNineSwapChanges(key,matches,a.ref,b.ref),null);
 });
