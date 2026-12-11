@@ -30194,10 +30194,10 @@ function outputHeader(t,div,label){
     <div class="oc-time">출력 ${now.toLocaleString('ko-KR')}</div></div>`;
 }
 function outputScoreText(key,m,blank=false){
-  if(blank)return '　 : 　';
+  if(blank)return ':';
   const rs=getMatchResultState(key,m);
   if(m?.bye)return '부전승';
-  if(!rs.started&&!rs.done)return '　 : 　';
+  if(!rs.started&&!rs.done)return ':';
   if(rs.winnerOnly&&isEventPairMatch(key))return '승패만 기록';
   return `${rs.disp1} : ${rs.disp2}`;
 }
@@ -30264,7 +30264,7 @@ function outputGeneratedPrelimSheet(tid,div){
   if(!sizes.length&&count){if(cfg.format==='roundrobin')sizes=[count];else{const groups=Math.ceil(count/Math.max(2,cfg.grpSize||4));sizes=Array.from({length:groups},(_,i)=>Math.floor(count/groups)+(i<count%groups?1:0));}}
   const body=sizes.map((size,gi)=>{
     const pairs=[];if(size===3&&cfg.format!=='roundrobin')pairs.push(outputThreeTeamHandwrittenRows(['','','']));
-    else for(let a=0;a<size;a++)for(let b=a+1;b<size;b++)pairs.push(`<tr><td>${pairs.length+1}</td><td class="oc-team-write"></td><td>:</td><td class="oc-team-write"></td><td></td></tr>`);
+    else for(let a=0;a<size;a++)for(let b=a+1;b<size;b++)pairs.push(`<tr><td>${pairs.length+1}</td><td class="oc-team-write"></td><td class="oc-score">:</td><td class="oc-team-write"></td><td></td></tr>`);
     return `<section class="oc-group"><div class="oc-group-title"><b>${gi+1}조 · 추첨 전</b></div><div class="oc-teamline">추첨 전 · 팀 이름은 아래 빈칸에 직접 적어 주세요.</div><table><thead><tr><th>No</th><th>팀1</th><th>결과</th><th>팀2</th><th>기록</th></tr></thead><tbody>${pairs.join('')}</tbody></table></section>`;
   }).join('');
   return outputHeader(t,div,'예선 수기용 · 추첨 전 / 팀 배치 미확정')+(body||'<div class="oc-empty">추첨 전 · 조편성 설정이 없습니다.</div>');
@@ -30314,7 +30314,7 @@ function outputHistoricalRegistrationFallback(tid,div,label,blank=false){
 function outputThreeTeamHandwrittenRows(names){
   const third=names[2];
   return [[names[0],names[1]],['1경기 승자',third],['1경기 패자',third]].map(([a,b],i)=>
-    '<tr><td>'+(i+1)+'</td><td class="oc-team-write">'+outputEsc(a)+'</td><td class="oc-score">　 : 　</td><td class="oc-team-write">'+outputEsc(b)+'</td><td class="oc-write"></td></tr>').join('');
+    '<tr><td>'+(i+1)+'</td><td class="oc-team-write">'+outputEsc(a)+'</td><td class="oc-score">:</td><td class="oc-team-write">'+outputEsc(b)+'</td><td class="oc-write"></td></tr>').join('');
 }
 function outputPrelimHtml(tid,div,blank=false){
   div=outputResolveDivision(tid,div);
@@ -30340,7 +30340,7 @@ function outputPrelimHtml(tid,div,blank=false){
       rows=gm.map((m,mi)=>`<tr><td>${mi+1}</td><td>${outputEsc(outputTeamName(key,m.t1))}</td><td class="oc-score">${outputEsc(outputScoreText(key,m,blank))}</td><td>${outputEsc(outputTeamName(key,m.t2))}</td><td class="oc-write">${blank?'':' '}</td></tr>`).join('');
     }else{
       let n=0;
-      for(let a=0;a<ids.length;a++)for(let b=a+1;b<ids.length;b++){n++;rows+=`<tr><td>${n}</td><td>${outputEsc(names[a])}</td><td class="oc-score">　 : 　</td><td>${outputEsc(names[b])}</td><td class="oc-write"></td></tr>`;}
+      for(let a=0;a<ids.length;a++)for(let b=a+1;b<ids.length;b++){n++;rows+=`<tr><td>${n}</td><td>${outputEsc(names[a])}</td><td class="oc-score">:</td><td>${outputEsc(names[b])}</td><td class="oc-write"></td></tr>`;}
     }
     const courts=[...new Set([...(g?.courts||[]),...gm.flatMap(m=>Array.isArray(m.courts)?m.courts:(m.court?[m.court]:[]))].filter(Boolean))];
     return `<section class="oc-group"><div class="oc-group-title"><b>${gi+1}조</b><span>${courts.length?'코트 '+outputEsc(courts.join(' / ')):'코트 미배정'}</span></div>
@@ -30908,7 +30908,7 @@ function outputCenterCss(){
   .oc-title{font-size:18px;font-weight:900}.oc-sub{font-size:12px;font-weight:800;margin-top:3px}.oc-time{position:absolute;right:0;bottom:5px;font-size:8px;color:#666}
   .oc-groups{display:grid;grid-template-columns:1fr 1fr;gap:7px}.oc-group,.oc-round{break-inside:avoid;border:1px solid #777;border-radius:5px;overflow:hidden;margin-bottom:7px}
   .oc-group-title,.oc-round-title{display:flex;justify-content:space-between;background:#e9eef8;padding:5px 7px;font-size:11px;font-weight:900}.oc-teamline{font-size:9px;padding:4px 6px;border-bottom:1px solid #bbb}
-  table{width:100%;border-collapse:collapse;font-size:9px}th,td{border:1px solid #aaa;padding:4px 5px;text-align:center;height:24px}th{background:#f4f5f7;font-weight:900}.oc-score{font-weight:900;white-space:nowrap}.oc-write{min-width:50px}
+  table{width:100%;border-collapse:collapse;font-size:9px}th,td{border:1px solid #aaa;padding:4px 5px;text-align:center;height:24px}th{background:#f4f5f7;font-weight:900}.oc-sheet td.oc-score{text-align:center;vertical-align:middle;font-weight:900;white-space:nowrap}.oc-write{min-width:50px}
   .oc-handwritten-group td{height:18mm}.oc-handwritten-group .oc-group-title{padding:8px;font-size:12px;gap:12px;flex-wrap:wrap}.oc-handwritten-group th{font-size:12px}
   .oc-empty{text-align:center;padding:35px;color:#666}.oc-tree{zoom:.72;transform-origin:top left}.oc-tree .btn,.oc-tree button{display:none!important}.oc-tree-blank .score,.oc-tree-blank .match-score,.oc-tree-blank .winner,.oc-tree-blank [class*="status"],.oc-tree-blank [class*="result"]{visibility:hidden!important}
   @page{size:A4 landscape;margin:7mm}@media print{.mobile-bracket-zoom-tools{display:none!important}body{background:#fff}.oc-sheet{padding:0}.oc-time{color:#555}}${outputPaperCss(spec)}`;

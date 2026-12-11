@@ -25,4 +25,6 @@ test('field sheet matches first two listed teams, then winner and loser each fac
  assert.match(html,/<tr><td>2<\/td>[^]*?1경기 승자[^]*?다팀<\/td>/);
  assert.match(html,/<tr><td>3<\/td>[^]*?1경기 패자[^]*?다팀<\/td>/);
  assert.match(html,/코트 능동1/);
+ assert.equal(html.split('<td class="oc-score">:</td>').length-1,3);
+ assert.match(src,/\.oc-sheet td\.oc-score\{text-align:center;vertical-align:middle;/);
 });
