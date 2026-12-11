@@ -97,3 +97,27 @@ test('print qualifying seeds remain above empty or resolved team names without i
  m.t1=original;
  assert.match(c.outputEventMainPrint('t','테린이부',t,true),/2조 3위<\/div><div class="oc-playin-team"[^>]*>팀\d+/);
 });
+
+test('Gaenari offers draw setup only to the admin on an unsaved preview',()=>{
+ const {c,entries,draw}=setup(), key='t_개나리부',t=c.G.tournaments[0];
+ c.G.draws[key]={...draw,eventPairDraw:true};
+ c.getPreviewAdvSlots=()=>entries.slice(0,6).map(e=>({...e,ti:null,placeholder:true}));
+ const html=c.renderCombinedMainBracket('t','개나리부',t,c.G.draws[key],{});
+ assert.match(html,/본선 편성 시작/);assert.doesNotMatch(html,/openPyramidSlotQuickEdit/);
+ assert.doesNotMatch(c.renderCombinedMainBracket('t','개나리부',t,c.G.draws[key],{},null,true),/본선 편성 시작/);
+ c.AD=false;
+ assert.doesNotMatch(c.renderCombinedMainBracket('t','개나리부',t,c.G.draws[key],{}),/본선 편성 시작/);
+});
+test('Gaenari saved first-round boxes are keyboard-clickable in both live bracket views, never in exports',()=>{
+ const {c,entries,draw}=setup(),key='t_개나리부',t=c.G.tournaments[0];
+ c.G.draws[key]={...draw,eventPairDraw:true};
+ const plan=planEventMain(entries.slice(0,6).map(e=>({...e,placeholder:true,ti:null})),()=>0.5,{allowPlaceholders:true});
+ c.G.matches[key]=c.buildMainMatches(plan.matchSlots,plan.n);
+ for(const html of [c.renderActualMainPyramidForDiv('t','개나리부'),c.renderCombinedMainBracket('t','개나리부',t,c.G.draws[key],{})]){
+   assert.equal((html.match(/<button data-pyramid-team-key=/g)||[]).length,8);
+   assert.ok(html.includes("openPyramidSlotQuickEdit('t_개나리부','main_r0_0',1)"));
+ }
+ assert.doesNotMatch(c.renderCombinedMainBracket('t','개나리부',t,c.G.draws[key],{},null,true),/openPyramidSlotQuickEdit/);
+ c.AD=false;
+ assert.doesNotMatch(c.renderCombinedMainBracket('t','개나리부',t,c.G.draws[key],{}),/openPyramidSlotQuickEdit/);
+});
