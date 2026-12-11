@@ -30311,10 +30311,15 @@ function outputHistoricalRegistrationFallback(tid,div,label,blank=false){
   </div><section class="oc-round"><div class="oc-round-title">저장된 참가팀 / 결과</div>
   <table><thead><tr><th>No</th><th>팀</th><th>${blank?'수기 결과':'저장 결과'}</th><th>기록</th></tr></thead><tbody>${rows}</tbody></table></section>`;
 }
-function outputThreeTeamHandwrittenRows(names){
+function outputPrintPairLines(name,splitPair){
+  const display=String(name??'');
+  const players=splitPair?display.split(/\s*\/\s*/).map(v=>v.trim()).filter(Boolean):[];
+  return players.length===2?players.map(n=>'<span class="oc-pair-player">'+outputEsc(n)+'</span>').join(''):outputEsc(display);
+}
+function outputThreeTeamHandwrittenRows(names,splitPair=false){
   const third=names[2];
   return [[names[0],names[1]],['1경기 승자',third],['1경기 패자',third]].map(([a,b],i)=>
-    '<tr><td>'+(i+1)+'</td><td class="oc-team-write">'+outputEsc(a)+'</td><td class="oc-score">:</td><td class="oc-team-write">'+outputEsc(b)+'</td><td class="oc-write"></td></tr>').join('');
+    '<tr><td>'+(i+1)+'</td><td class="oc-team-write">'+outputPrintPairLines(a,splitPair)+'</td><td class="oc-score">:</td><td class="oc-team-write">'+outputPrintPairLines(b,splitPair)+'</td><td class="oc-write"></td></tr>').join('');
 }
 function outputPrelimHtml(tid,div,blank=false){
   div=outputResolveDivision(tid,div);
@@ -30332,20 +30337,21 @@ function outputPrelimHtml(tid,div,blank=false){
     const ids=Array.isArray(g?.teams)?g.teams:(Array.isArray(g)?g:[]);
     const names=ids.map(i=>outputTeamName(key,i));
     const groupMatches=ms.filter(m=>Number(m.group)===gi);
-    const gm=isRoundRobinKey(key)||eventPairIs(t)?sortGroupMatchesForDisplay(key,gi,groupMatches):groupMatches.sort((a,b)=>Number(a.slot||0)-Number(b.slot||0));
+    const splitPair=eventPairIs(t);
+    const gm=isRoundRobinKey(key)||splitPair?sortGroupMatchesForDisplay(key,gi,groupMatches):groupMatches.sort((a,b)=>Number(a.slot||0)-Number(b.slot||0));
     let rows='';
     if(blank&&ids.length===3&&!isRoundRobinKey(key)){
-      rows=outputThreeTeamHandwrittenRows(names);
+      rows=outputThreeTeamHandwrittenRows(names,splitPair);
     }else if(gm.length){
-      rows=gm.map((m,mi)=>`<tr><td>${mi+1}</td><td>${outputEsc(outputTeamName(key,m.t1))}</td><td class="oc-score">${outputEsc(outputScoreText(key,m,blank))}</td><td>${outputEsc(outputTeamName(key,m.t2))}</td><td class="oc-write">${blank?'':' '}</td></tr>`).join('');
+      rows=gm.map((m,mi)=>`<tr><td>${mi+1}</td><td>${outputPrintPairLines(outputTeamName(key,m.t1),splitPair)}</td><td class="oc-score">${outputEsc(outputScoreText(key,m,blank))}</td><td>${outputPrintPairLines(outputTeamName(key,m.t2),splitPair)}</td><td class="oc-write">${blank?'':' '}</td></tr>`).join('');
     }else{
       let n=0;
-      for(let a=0;a<ids.length;a++)for(let b=a+1;b<ids.length;b++){n++;rows+=`<tr><td>${n}</td><td>${outputEsc(names[a])}</td><td class="oc-score">:</td><td>${outputEsc(names[b])}</td><td class="oc-write"></td></tr>`;}
+      for(let a=0;a<ids.length;a++)for(let b=a+1;b<ids.length;b++){n++;rows+=`<tr><td>${n}</td><td>${outputPrintPairLines(names[a],splitPair)}</td><td class="oc-score">:</td><td>${outputPrintPairLines(names[b],splitPair)}</td><td class="oc-write"></td></tr>`;}
     }
     const courts=[...new Set([...(g?.courts||[]),...gm.flatMap(m=>Array.isArray(m.courts)?m.courts:(m.court?[m.court]:[]))].filter(Boolean))];
     return `<section class="oc-group"><div class="oc-group-title"><b>${gi+1}조</b><span>${courts.length?'코트 '+outputEsc(courts.join(' / ')):'코트 미배정'}</span></div>
       <div class="oc-teamline">${names.map((n,i)=>`${i+1}. ${outputEsc(n)}`).join('　')}</div>
-      <table><thead><tr><th>No</th><th>팀1</th><th>결과</th><th>팀2</th><th>기록</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+      <table>${splitPair?'<colgroup><col style="width:12%"><col style="width:28%"><col style="width:16%"><col style="width:28%"><col style="width:16%"></colgroup>':''}<thead><tr><th>No</th><th>팀1</th><th>결과</th><th>팀2</th><th>기록</th></tr></thead><tbody>${rows}</tbody></table></section>`;
   }).join('');
   return outputHeader(t,div,blank?'예선 대진표 · 현장 수기용':'예선 대진표 · 현재상황')+`<div class="oc-groups">${cards}</div>`;
 }
@@ -30908,7 +30914,7 @@ function outputCenterCss(){
   .oc-title{font-size:18px;font-weight:900}.oc-sub{font-size:12px;font-weight:800;margin-top:3px}.oc-time{position:absolute;right:0;bottom:5px;font-size:8px;color:#666}
   .oc-groups{display:grid;grid-template-columns:1fr 1fr;gap:7px}.oc-group,.oc-round{break-inside:avoid;border:1px solid #777;border-radius:5px;overflow:hidden;margin-bottom:7px}
   .oc-group-title,.oc-round-title{display:flex;justify-content:space-between;background:#e9eef8;padding:5px 7px;font-size:11px;font-weight:900}.oc-teamline{font-size:9px;padding:4px 6px;border-bottom:1px solid #bbb}
-  table{width:100%;border-collapse:collapse;font-size:9px}th,td{border:1px solid #aaa;padding:4px 5px;text-align:center;height:24px}th{background:#f4f5f7;font-weight:900}.oc-sheet td.oc-score{text-align:center;vertical-align:middle;font-weight:900;white-space:nowrap}.oc-write{min-width:50px}
+  table{width:100%;border-collapse:collapse;font-size:9px}th,td{border:1px solid #aaa;padding:4px 5px;text-align:center;height:24px}th{background:#f4f5f7;font-weight:900}.oc-sheet td.oc-score{text-align:center;vertical-align:middle;font-weight:900;white-space:nowrap}.oc-sheet .oc-pair-player{display:block;white-space:nowrap;word-break:keep-all;overflow-wrap:normal;line-height:1.3}.oc-write{min-width:50px}
   .oc-handwritten-group td{height:18mm}.oc-handwritten-group .oc-group-title{padding:8px;font-size:12px;gap:12px;flex-wrap:wrap}.oc-handwritten-group th{font-size:12px}
   .oc-empty{text-align:center;padding:35px;color:#666}.oc-tree{zoom:.72;transform-origin:top left}.oc-tree .btn,.oc-tree button{display:none!important}.oc-tree-blank .score,.oc-tree-blank .match-score,.oc-tree-blank .winner,.oc-tree-blank [class*="status"],.oc-tree-blank [class*="result"]{visibility:hidden!important}
   @page{size:A4 landscape;margin:7mm}@media print{.mobile-bracket-zoom-tools{display:none!important}body{background:#fff}.oc-sheet{padding:0}.oc-time{color:#555}}${outputPaperCss(spec)}`;
