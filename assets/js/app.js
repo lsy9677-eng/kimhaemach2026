@@ -23675,7 +23675,7 @@ function renderEventBronzeCard(key,interactive=false,blank=false){
   const st=m?getMatchResultState(key,m):null;
   const score=blank?'　 : 　':st?.done?(st.winnerOnly?'승리팀: '+outputTeamName(key,st.winner):st.disp1+' : '+st.disp2):m?.t1!=null&&m?.t2!=null?'경기 대기':'준결승 결과 대기';
   const btn=interactive&&AD&&m?.t1!=null&&m?.t2!=null?'<button type="button" class="btn btn-outline" style="margin-top:6px" onclick="openEventBronzeMatch(\''+outputEsc(key)+'\')">'+(st?.done?'결과 수정':'결과 입력')+'</button>':'';
-  return '<section data-event-bronze="1" style="margin:10px auto;padding:10px;max-width:650px;border:1px solid #bf8658;background:#fff7ed;border-radius:10px;text-align:center;break-inside:avoid"><strong>🥉 3·4위 결정전</strong><div style="font-size:14px;font-weight:800;overflow-wrap:anywhere">'+outputEsc(side(1))+' <span style="color:#64748b">vs</span> '+outputEsc(side(2))+'</div><div style="font-size:13px">'+outputEsc(score)+'</div>'+btn+'</section>';
+  return '<section data-event-bronze="1" style="margin:6px 0 0;padding:7px 4px;min-width:0;border:1px solid #bf8658;background:#fff7ed;border-radius:8px;text-align:center;font-size:12px;break-inside:avoid"><strong>🥉 3·4위 결정전</strong><div style="font-size:14px;font-weight:800;overflow-wrap:anywhere">'+outputEsc(side(1))+' <span style="color:#64748b">vs</span> '+outputEsc(side(2))+'</div><div style="font-size:13px">'+outputEsc(score)+'</div>'+btn+'</section>';
 }
 function ensureBronzeMatchForKey(key, persist=false){
   const [tid,div]=String(key||'').split('_');
@@ -30429,7 +30429,7 @@ function outputEventMainPrint(tid,div,t,blank){
   const qualifying=matches.filter(m=>['playin','play-in'].includes(m.phase)||['playin','play-in'].includes(m.stage));
   const team=(m,i)=>outputPrintQualifyingSide(m['source'+i+'Label'],outputTeamName(key,m['t'+i]));
   const play=qualifying.length?'<section class="oc-round"><div class="oc-round-title">진출전</div><table><thead><tr><th>No</th><th>팀1</th><th>결과</th><th>팀2</th></tr></thead><tbody>'+qualifying.map((m,i)=>'<tr><td>'+(i+1)+'</td><td>'+team(m,1)+'</td><td class="oc-score">'+outputEsc(outputScoreText(key,m,blank))+'</td><td>'+team(m,2)+'</td></tr>').join('')+'</tbody></table></section>':'';
-  return heading+play+renderEventBronzeCard(key,false,blank)+'<div class="output-pyramid-viewport" style="max-width:100%;overflow-x:auto">'+tree+'</div>';
+  return heading+play+'<div class="output-pyramid-viewport" style="max-width:100%;overflow-x:auto">'+tree+'</div>';
 }
 function outputPrintQualifyingSide(sourceLabel,name){
   const seed=String(sourceLabel||'').trim().match(/^(\d+)\s*조\s*(\d+)\s*위$/);
@@ -30639,10 +30639,11 @@ function outputBottomUpTreeHtml(tid,div,blank=false,interactive=false,view=null,
       <div style="position:relative;font-size:14px;font-weight:1000;color:${nameColor};margin-top:4px;text-shadow:0 1px 0 rgba(255,255,255,.45)">${outputEsc(pyramidDisplayTeamName(val))||'　　　　　　　　'}</div>
     </div>`;
   };
-  const resultBar=`<div style="display:grid;grid-template-columns:1.05fr 1fr 1.35fr;gap:10px;max-width:700px;margin:0 auto 12px">
+  const bronzeCard=renderEventBronzeCard(key,interactive&&!share&&!print&&!blank,blank);
+  const resultBar=`<div style="display:grid;grid-template-columns:1.05fr 1fr 1.35fr;align-items:start;gap:10px;max-width:700px;margin:0 auto 12px">
     ${resultCell('🏆 우승',champion,{accent:'#d89b00',bg:'linear-gradient(180deg,#fff9dd 0%,#ffeeb1 52%,#f4d368 100%)',nameColor:'#6b4700',titleColor:'#8a5a00'})}
     ${resultCell('🥈 준우승',runner,{accent:'#7b91b4',bg:'linear-gradient(180deg,#fbfdff 0%,#edf3fb 52%,#d7e2ef 100%)',nameColor:'#23364d',titleColor:'#5f7288'})}
-    ${resultCell(thirdLabel,third,{accent:'#b77435',bg:'linear-gradient(180deg,#fff4ec 0%,#ffe1cc 52%,#f2bc96 100%)',nameColor:'#6d3718',titleColor:'#96522c'})}
+    <div data-pyramid-third-place style="min-width:0">${resultCell(thirdLabel,third,{accent:'#b77435',bg:'linear-gradient(180deg,#fff4ec 0%,#ffe1cc 52%,#f2bc96 100%)',nameColor:'#6d3718',titleColor:'#96522c'})}${bronzeCard}</div>
   </div>`;
 
   const legend=blank
@@ -30662,7 +30663,7 @@ function outputBottomUpTreeHtml(tid,div,blank=false,interactive=false,view=null,
   }
   const scope=view?'<div class="bv-main-status" style="text-align:center;font-size:13px;font-weight:850;margin:6px 0">9팀 본선 · 8강 직행 7팀 + 진출전 승자 1팀'+(view.preview?' · 추첨 전':'')+'</div>':'';
 
-  return `${scope}${compact&&!champion&&!runner&&!third?'':resultBar}<div style="width:100%;padding:2px 4px;background:#fff">
+  return `${scope}${compact&&!champion&&!runner&&!third&&!bronzeCard?'':resultBar}<div style="width:100%;padding:2px 4px;background:#fff">
     <div class="pyramid-scroll-content" style="overflow:visible;width:${width}px;min-width:${width}px;margin:0 auto"><div style="position:relative;width:${width}px;height:${height}px;margin:0 auto">
       <svg style="position:absolute;inset:0;width:100%;height:100%" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">${paths}${labels}</svg>${ops}${boxes}${playCard}
     </div></div>
@@ -30696,11 +30697,12 @@ function outputPreDrawPyramidSkeleton(tid,div,view=null,share=false,print=false)
       <div style="font-size:${compact?(n<=8?18:13):n>=32?7:9}px;font-weight:850;color:${bye?'#845800':compact?'#475569':'#94a3b8'}">${bye?(compact?'부전승':'부<br>전<br>승'):(compact&&!print?'미정':'　')}</div></div>`;
   }).join('');
   const resultCell=(title,accent)=>`<div style="border:1px solid #d6deea;border-top:3px solid ${accent};border-radius:8px;background:#fff;min-height:43px;padding:6px 10px;text-align:center"><div style="font-size:7.5px;font-weight:900;color:#64748b">${title}</div><div style="height:15px"></div></div>`;
-  const resultBar=`<div style="display:grid;grid-template-columns:1.05fr 1fr 1.35fr;gap:8px;max-width:680px;margin:0 auto 10px">${resultCell('🏆 우승','#d59b00')}${resultCell('🥈 준우승','#7890ad')}${resultCell('🥉 3위','#b87333')}</div>`;
+  const bronzeCard=renderEventBronzeCard(key,false,print);
+  const resultBar=`<div style="display:grid;grid-template-columns:1.05fr 1fr 1.35fr;align-items:start;gap:8px;max-width:680px;margin:0 auto 10px">${resultCell('🏆 우승','#d59b00')}${resultCell('🥈 준우승','#7890ad')}<div data-pyramid-third-place style="min-width:0">${resultCell('🥉 3위','#b87333')}${bronzeCard}</div></div>`;
   return `<div style="padding:8px 10px;border:1.5px dashed #9fb4cf;border-radius:12px;background:linear-gradient(180deg,#fff,#f8fbff)">
     <div class="bv-main-status" style="text-align:center;font-size:.84rem;font-weight:900;color:#10213d;margin-bottom:3px">🌳 본선 빈 대진표 · ${n}강</div>
     <div class="bv-main-caption" style="text-align:center;font-size:.72rem;color:#64748b;margin-bottom:8px">${summary?outputEsc(summary)+' · ':''}본선 추첨 전 · ${view?'팀은 추첨 후 확정됩니다.':'팀과 부전승 위치는 추첨 후 확정됩니다.'}</div>
-    ${compact?'':resultBar}<div class="pyramid-scroll-content" style="overflow:visible;width:${width}px;min-width:${width}px;margin:0 auto"><div style="position:relative;width:${width}px;height:${treeH}px;margin:0 auto">
+    ${compact&&!bronzeCard?'':resultBar}<div class="pyramid-scroll-content" style="overflow:visible;width:${width}px;min-width:${width}px;margin:0 auto"><div style="position:relative;width:${width}px;height:${treeH}px;margin:0 auto">
       <svg style="position:absolute;inset:0;width:100%;height:100%" viewBox="0 0 ${width} ${treeH}" preserveAspectRatio="none">${paths}${labels}</svg>${boxes}
     </div></div></div>`;
 }
@@ -30731,7 +30733,6 @@ function renderActualMainPyramidForDiv(tid,div,showSaveButton=true,roster=null,s
     ${slotSetup?`<div style="margin-bottom:8px;padding:10px;border:1px solid #bfdbfe;border-radius:8px;background:#eef6ff"><strong>아직 저장된 본선 대진이 없습니다.</strong> 본선을 만든 뒤 아래 팀 칸에서 자리를 수정할 수 있어요. <button type="button" class="btn btn-outline" onclick="buildMain('${outputEsc(tid)}','${outputEsc(div)}')">본선 편성 시작</button></div>`:''}
     ${showSaveButton&&ms.length?`<div style="display:flex;justify-content:flex-end;gap:6px;margin:0 0 7px"><button class="btn btn-outline" style="font-size:.72rem;padding:5px 10px" onclick="saveMainPyramidHighResImage('${outputEsc(tid)}','${outputEsc(div)}')">🖼️ 본선 고화질 이미지 저장</button></div>`:''}
     ${showSaveButton&&ms.length?`<div style="font-size:.7rem;color:#64748b;text-align:center;margin:0 0 6px">가지 교차점의 <b>입력/점수</b> 버튼을 누르면 결과 입력 · 확인 · 수정이 가능합니다.</div>`:''}
-    ${renderEventBronzeCard(key,showSaveButton&&!share)}
     <div class="actual-main-pyramid-body mobile-bracket-hscroll" style="overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-y;background:#fff;border:1px solid #d7e0ed;border-radius:12px;padding:10px">${eventTree||outputBottomUpTreeHtml(tid,div,false,showSaveButton,null,roster,share,false,slotTools)}</div>
   </div>`;
 }
