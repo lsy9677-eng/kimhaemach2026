@@ -315,6 +315,7 @@ document.addEventListener('DOMContentLoaded', ()=>{setTimeout(applySimpleOrderMo
       <div class="form-group"><label class="form-label">경기 방식</label><select class="form-select" id="tFormat"><option value="group_knockout">예선조별+본선토너먼트</option><option value="roundrobin">풀 리그전</option><option value="knockout">토너먼트 단판</option></select></div>
       <div class="form-group"><label class="form-label">조당 팀수</label><select class="form-select" id="tGrpSize"><option value="2">2팀</option><option value="3">3팀</option><option value="4" selected>4팀</option><option value="5">5팀</option></select></div>
       <div class="form-group"><label class="form-label">본선 진출수</label><select class="form-select" id="tAdvance"><option value="1">조 1위만</option><option value="2" selected>상위 2팀</option><option value="3">상위 3팀</option></select></div>
+    <div class="form-group" id="eventThirdPlaceField" hidden><label class="form-label" for="eventThirdPlace">3위 결정 방식 (전체 부서)</label><select class="form-select" id="eventThirdPlace"><option value="shared">공동 3위</option><option value="match">3·4위 결정전</option></select></div>
     </div>
     <div class="form-group"><label class="form-label">공지사항</label><textarea class="form-textarea" id="tNotice" placeholder="공지사항..."></textarea></div>
     <div class="form-group"><label class="form-label">대회요강 (텍스트)</label>
@@ -1944,7 +1945,7 @@ document.addEventListener('DOMContentLoaded', ()=>{setTimeout(applySimpleOrderMo
 .bv-full-export [data-bv-share] .bv-group-grid[data-groups="3"] .bv-share-player { font-size:17px; }
 .bv-full-export [data-bv-share] .bv-group-grid[data-groups="3"] td:nth-child(2) > div { width:100% !important; padding-inline:3px; box-sizing:border-box; }
 </style>
-<script type="module" src="assets/js/app.js?v=org358-output-pair-lines"></script>
+<script type="module" src="assets/js/app.js?v=org359-event-bronze"></script>
 
 <script>
   // 배포 안정화 모드: 기존 service worker 자동 해제 + 캐시 정리
