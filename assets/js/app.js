@@ -30783,13 +30783,14 @@ function renderActualMainPyramidForDiv(tid,div,showSaveButton=true,roster=null,s
   const key=tid+'_'+div, allMs=G.matches?.[key]||[],draw=G.draws?.[key]||{};
   const eventTree=renderEventMainPyramid(tid,div,t,draw,cfg,showSaveButton,roster,share,false,false,slotTools);
   const ms=allMs.filter(isMainPyramidMatch);
-  if(!ms.length&&!eventTree)return draw.groups?.length?`<div class="actual-main-pyramid"><div class="mobile-bracket-hscroll" style="overflow-x:auto;overflow-y:hidden;touch-action:pan-y">${outputPreDrawPyramidSkeleton(tid,div,null,share)}</div></div>`:'';
+  if(!ms.length&&!eventTree)return draw.groups?.length?`<div class="actual-main-pyramid">${share?'':bracketZoomToolbarHtml()}<div class="mobile-bracket-hscroll"${share?' data-bracket-no-zoom="1"':''} style="overflow-x:auto;overflow-y:hidden;touch-action:pan-y">${outputPreDrawPyramidSkeleton(tid,div,null,share)}</div></div>`:'';
   const slotSetup=slotTools&&!share&&!ms.length&&AD&&draw.eventPairDraw&&!draw.mainPlan&&draw.groups?.length&&t?.status!=='finished';
   return `<div class="actual-main-pyramid" data-main-pyramid="${outputEsc(key)}">
     ${slotSetup?`<div style="margin-bottom:8px;padding:10px;border:1px solid #bfdbfe;border-radius:8px;background:#eef6ff"><strong>아직 저장된 본선 대진이 없습니다.</strong> 본선을 만든 뒤 아래 팀 칸에서 자리를 수정할 수 있어요. <button type="button" class="btn btn-outline" onclick="buildMain('${outputEsc(tid)}','${outputEsc(div)}')">본선 편성 시작</button></div>`:''}
     ${showSaveButton&&ms.length?`<div style="display:flex;justify-content:flex-end;gap:6px;margin:0 0 7px"><button class="btn btn-outline" style="font-size:.72rem;padding:5px 10px" onclick="saveMainPyramidHighResImage('${outputEsc(tid)}','${outputEsc(div)}')">🖼️ 본선 고화질 이미지 저장</button></div>`:''}
     ${showSaveButton&&ms.length?`<div style="font-size:.7rem;color:#64748b;text-align:center;margin:0 0 6px">가지 교차점의 <b>입력/점수</b> 버튼을 누르면 결과 입력 · 확인 · 수정이 가능합니다.</div>`:''}
-    <div class="actual-main-pyramid-body mobile-bracket-hscroll" style="overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-y;background:#fff;border:1px solid #d7e0ed;border-radius:12px;padding:10px">${eventTree||outputBottomUpTreeHtml(tid,div,false,showSaveButton,null,roster,share,false,slotTools)}</div>
+    ${share?'':bracketZoomToolbarHtml()}
+    <div class="actual-main-pyramid-body mobile-bracket-hscroll"${share?' data-bracket-no-zoom="1"':''} style="overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-y;background:#fff;border:1px solid #d7e0ed;border-radius:12px;padding:10px">${eventTree||outputBottomUpTreeHtml(tid,div,false,showSaveButton,null,roster,share,false,slotTools)}</div>
   </div>`;
 }
 
@@ -30797,10 +30798,13 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 else installPageSwipeBoundary();
 
 // Phase87: 모바일 피라미드 대진표는 버튼 줌 + 영역 전용 핀치 줌 + 한손가락 가로 이동을 지원한다.
+function bracketZoomToolbarHtml(){
+  return '<div class="mobile-bracket-zoom-tools" aria-label="본선 대진표 확대·축소" style="display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:5px;margin:5px 0 7px"><button type="button" class="btn btn-outline" data-zout style="padding:5px 8px;font-size:.76rem">− 축소</button><button type="button" class="btn btn-outline" data-zfit style="padding:5px 8px;font-size:.76rem">▣ 전체맞춤</button><button type="button" class="btn btn-outline" data-zin style="padding:5px 8px;font-size:.76rem">＋ 확대</button><span data-bracket-zoom-label aria-live="polite" style="min-width:35px;text-align:center;font-size:.72rem;font-weight:800;color:#475569">100%</span></div>';
+}
 function initMobileBracketHorizontalScroll(root=document){
   const targets=[...root.querySelectorAll('.mobile-bracket-hscroll,.actual-main-pyramid-body')];
   targets.forEach(el=>{
-    if(el.dataset.mobileHscrollReady==='1') return;
+    if(el.dataset.mobileHscrollReady==='1'||el.dataset.bracketNoZoom==='1') return;
     el.dataset.mobileHscrollReady='1';
     el.style.overflowX='auto'; el.style.overflowY='hidden';
     el.style.webkitOverflowScrolling='touch'; el.style.overscrollBehaviorX='contain'; el.style.touchAction='pan-y';
@@ -30841,7 +30845,7 @@ function initMobileBracketHorizontalScroll(root=document){
       if(label)label.textContent=Math.round(z*100)+'%';
     };
     const fitZoom=()=>{
-      if(!content)return;
+      if(!content||el.clientWidth<2)return;
       content.style.zoom='1'; el.dataset.bracketZoom='1'; updateReadableTeamNames(1);
       requestAnimationFrame(()=>{
         const pyramid=content;
@@ -30854,12 +30858,12 @@ function initMobileBracketHorizontalScroll(root=document){
       });
     };
 
-    if(isMobile() && !el.previousElementSibling?.classList?.contains('mobile-bracket-zoom-tools')){
-      const tools=document.createElement('div');
-      tools.className='mobile-bracket-zoom-tools';
-      tools.style.cssText='display:flex;justify-content:center;align-items:center;gap:6px;margin:5px 0 7px;position:sticky;left:0;z-index:3';
-      tools.innerHTML='<button type="button" class="btn btn-outline" data-zout style="padding:5px 11px;font-size:.78rem">− 축소</button><button type="button" class="btn btn-outline" data-zfit style="padding:5px 10px;font-size:.78rem">▣ 전체맞춤</button><span data-bracket-zoom-label style="min-width:42px;text-align:center;font-size:.72rem;font-weight:800;color:#475569">100%</span><button type="button" class="btn btn-outline" data-zin style="padding:5px 11px;font-size:.78rem">＋ 확대</button>';
-      el.parentNode?.insertBefore(tools,el);
+    let tools=el.previousElementSibling;
+    if(!tools?.classList?.contains('mobile-bracket-zoom-tools')&&isMobile()){
+      el.insertAdjacentHTML('beforebegin',bracketZoomToolbarHtml());
+      tools=el.previousElementSibling;
+    }
+    if(tools?.classList?.contains('mobile-bracket-zoom-tools')){
       tools.querySelector('[data-zout]')?.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();applyZoom(getZoom()-.08);});
       tools.querySelector('[data-zin]')?.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();applyZoom(getZoom()+.08);});
       tools.querySelector('[data-zfit]')?.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();fitZoom();});
@@ -30917,8 +30921,18 @@ function initMobileBracketHorizontalScroll(root=document){
     el.addEventListener('touchcancel',endTouch,{passive:false});
 
     // 모바일은 처음 열 때 '한눈에' 배율로 자동 축소한다. 이후 핀치/버튼 확대 시 가로 이동으로 세부 확인한다.
-    if(isMobile() && !el.dataset.mobileFitDone){ el.dataset.mobileFitDone='1'; fitZoom(); }
-    else updateReadableTeamNames(getZoom());
+    if(isMobile()&&!el.dataset.mobileFitDone){
+      if(el.clientWidth>=2){el.dataset.mobileFitDone='1';fitZoom();}
+      else if(typeof ResizeObserver==='function'){
+        const observer=new ResizeObserver(()=>{
+          if(!el.isConnected){observer.disconnect();return;}
+          if(el.clientWidth<2)return;
+          observer.disconnect();
+          if(isMobile()&&!el.dataset.mobileFitDone){el.dataset.mobileFitDone='1';fitZoom();}
+        });
+        observer.observe(el);
+      }
+    }else updateReadableTeamNames(getZoom());
   });
 }
 
