@@ -1944,8 +1944,30 @@ document.addEventListener('DOMContentLoaded', ()=>{setTimeout(applySimpleOrderMo
 .bv-full-export [data-bv-share] .bv-group-grid .bv-share-total { font-size:17px; line-height:1.16; }
 .bv-full-export [data-bv-share] .bv-group-grid[data-groups="3"] .bv-share-player { font-size:17px; }
 .bv-full-export [data-bv-share] .bv-group-grid[data-groups="3"] td:nth-child(2) > div { width:100% !important; padding-inline:3px; box-sizing:border-box; }
+
+.bv-main-share > header { padding:8px 12px 11px; color:#123b63; border-bottom:2px solid #d6e4f0; }
+.bv-main-share > header h2 { font-size:29px; line-height:1.2; margin:0 0 4px; }
+.bv-main-share > header p { margin:0; font-size:19px; color:#174f75; font-weight:800; }
+.bv-main-share > [data-bv-share] { padding:8px 0 0 !important; }
+.bv-main-share .actual-main-pyramid-body { overflow:visible!important; }
+.bv-full-export .bv-result-bar { max-width:100% !important; }
+.bv-full-export .bv-result-bar > div:not([data-pyramid-third-place]) > div:nth-child(2),
+.bv-full-export .bv-result-bar [data-pyramid-third-place] > div:first-child > div:nth-child(2) { font-size:15px !important; }
+.bv-full-export .bv-result-bar > div:not([data-pyramid-third-place]) > div:nth-child(3),
+.bv-full-export .bv-result-bar [data-pyramid-third-place] > div:first-child > div:nth-child(3) { font-size:20px !important; }
+.bv-full-export [data-event-bronze] { line-height:1.24; }
+.bv-full-export .bv-export-branch-score { position:absolute; z-index:6; transform:translateX(-50%); font-size:15px; font-weight:900; line-height:18px; color:#123d6a; padding:0 6px; border-radius:5px; background:#eef5ff; white-space:nowrap; }
+.bv-export-prelim-result { padding:7px; background:#f7faff; border-top:1px solid #bccbe0; color:#142b46; font-size:16px; line-height:1.24; }
+.bv-export-result-title { font-weight:900; margin-bottom:5px; }
+.bv-export-result-title span { display:block; color:#345475; font-size:14px; margin-top:2px; }
+.bv-export-match { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); text-align:center; align-items:center; gap:5px; padding:5px 0; border-bottom:1px solid #dbe5f0; }
+.bv-export-match strong { color:#0d4380; white-space:nowrap; font-size:14px; }
+.bv-export-match span,.bv-export-rank b { overflow-wrap:anywhere; word-break:keep-all; }
+.bv-export-ranks { padding-top:4px; }
+.bv-export-rank { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:5px; align-items:center; padding:3px 0; }
+.bv-export-rank span { white-space:nowrap; font-size:14px; }
 </style>
-<script type="module" src="assets/js/app.js?v=org362-bracket-zoom"></script>
+<script type="module" src="assets/js/app.js?v=org363-bracket-results-png"></script>
 
 <script>
   // 배포 안정화 모드: 기존 service worker 자동 해제 + 캐시 정리
